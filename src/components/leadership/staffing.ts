@@ -67,14 +67,15 @@ export interface Candidate {
 export interface StaffFilters {
   /** Only people known to live within this many miles. People with no known location stay in. */
   maxMiles: number | null;
-  hasLed: boolean;
+  /** With a type chosen, people with no history in it are left out unless this is on. */
+  showEveryone: boolean;
   ledHere: boolean;
   mentorsOnly: boolean;
   includeAway: boolean;
 }
 export const DEFAULT_STAFF_FILTERS: StaffFilters = {
   maxMiles: null,
-  hasLed: false,
+  showEveryone: false,
   ledHere: false,
   mentorsOnly: false,
   includeAway: false,
@@ -113,6 +114,9 @@ const ACTIVITY_WEIGHT = 0.5;
 
 const LED = new Set(['solo', 'partner']);
 
+/** A score that keeps rising with every extra time, but with less and less to gain. */
+const diminishing = (n: number, scale: number) => 1 - Math.exp(-n / scale);
+
 /**
  * Everyone who could fill the slot, best first. `miles` (optional) is each person's distance
  * to the venue, once locations are known.
@@ -125,11 +129,13 @@ export function candidatesFor(
   today: string,
   miles: Map<number, number> = new Map()
 ): Candidate[] {
-  // Staffing is planned for a venue and, optionally, a date. No event record is involved.
-  const event = brief.date || brief.venue ? { start_date: brief.date, site_id: brief.venue } : undefined;
+  // Any of venue, date, and type may be left out. A part that is left out is not scored, and
+  // the weights of the parts that remain are shared out again, so no card shows an empty bar.
+  const hasType = brief.type !== '';
+  const hasVenue = !!brief.venue;
+  const hasDate = !!brief.date;
   const activities = new Map(data.activities.map((a) => [a.id, a]));
   const events = new Map(data.events.map((e) => [e.id, e]));
-  const slot = slotLabel(brief);
   const placeBy = new Map((data.locations ?? []).map((l) => [l.person_id, l]));
   const rolesBy = new Map<number, Role[]>();
   for (const r of data.roles) rolesBy.set(r.person_id, [...(rolesBy.get(r.person_id) ?? []), r]);
@@ -182,32 +188,35 @@ export function candidatesFor(
       const a = activities.get(r.activity_id);
       const e = events.get(r.event_id);
       if (!a || !e) continue;
-      if (a.type !== brief.type) continue;
+      if (hasType && a.type !== brief.type) continue;
       const weight = a.scope === 'activity' ? ACTIVITY_WEIGHT : 1;
       if (LED.has(r.leadership_type)) {
         led++;
         points += weight;
         lastLed = Math.max(lastLed, e.year);
       } else points += weight / 2;
-      if (event?.site_id && e.site_id === event.site_id) ledHere++;
-      if (event?.start_date && e.start_date && near(e.start_date, event.start_date)) timing++;
+      if (hasVenue && e.site_id === brief.venue) ledHere++;
+      if (hasDate && e.start_date && near(e.start_date, brief.date as string)) timing++;
     }
-    if (filters.hasLed && led === 0) continue;
-    if (filters.ledHere && ledHere === 0) continue;
+    if (hasType && !filters.showEveryone && points === 0 && !expert) continue;
+    if (hasVenue && filters.ledHere && ledHere === 0) continue;
 
-    const nearness = Math.max(Math.min(ledHere, 3) / 3, dist === undefined ? 0 : 1 - Math.min(dist, 150) / 150);
+    const nearness = Math.max(diminishing(ledHere, 2), dist === undefined ? 0 : 1 - Math.min(dist, 150) / 150);
+    const of = hasType ? ` ${brief.type}` : '';
 
-    const all: Segment[] = [
+    const all: (Segment | null)[] = [
       {
         key: 'experience',
-        // Six times leading fills the bar, and an expert mark fills it whatever the records say.
-        value: expert ? 1 : Math.min(points / 6, 1),
+        // Rises with every time led, and an expert mark fills it whatever the records say.
+        value: expert ? 1 : diminishing(points, 6),
         detail: led
-          ? `${expert ? `Marked an expert in ${brief.type}. ` : ''}Led ${brief.type} ${plural(led, 'time', 'times')}, last in ${lastLed}`
+          ? `${expert ? `Marked an expert in ${brief.type}. ` : ''}Led${of} ${plural(led, 'time', 'times')}, last in ${lastLed}`
           : expert
             ? `Marked an expert in ${brief.type}`
             : points
-              ? `Helped with ${brief.type}`
+              ? hasType
+                ? `Helped with ${brief.type}`
+                : 'Helped, never led'
               : '',
       },
       {
@@ -223,25 +232,28 @@ export function candidatesFor(
           .filter(Boolean)
           .join(', '),
       },
-      {
-        key: 'nearness',
-        value: nearness,
-        detail: [
-          dist === undefined ? '' : `About ${Math.round(dist)} miles away${place?.city ? ` (${place.city})` : ''}`,
-          ledHere ? `Led here ${plural(ledHere, 'time', 'times')}` : '',
-        ]
-          .filter(Boolean)
-          .join(', '),
-      },
-      {
-        key: 'timing',
-        value: Math.min(timing, 3) / 3,
-        detail: timing ? `Led ${plural(timing, 'time', 'times')} near this time of year` : '',
-      },
+      hasVenue
+        ? {
+            key: 'nearness',
+            value: nearness,
+            detail: [
+              dist === undefined ? '' : `About ${Math.round(dist)} miles away${place?.city ? ` (${place.city})` : ''}`,
+              ledHere ? `Led here ${plural(ledHere, 'time', 'times')}` : '',
+            ]
+              .filter(Boolean)
+              .join(', '),
+          }
+        : null,
+      hasDate
+        ? {
+            key: 'timing',
+            value: diminishing(timing, 2),
+            detail: timing ? `Led ${plural(timing, 'time', 'times')} near this time of year` : '',
+          }
+        : null,
     ];
-    // Without a date there is no time of year to match, so timing is neither scored nor shown.
-    const segments = brief.date ? all : all.filter((s) => s.key !== 'timing');
-    const sum = segments.reduce((n, s) => n + weights[s.key], 0) || 1;
+    const segments = all.filter((x): x is Segment => x !== null);
+    const sum = segments.reduce((n, x) => n + weights[x.key], 0) || 1;
     const total = Math.round((segments.reduce((n, s) => n + s.value * weights[s.key], 0) / sum) * 100);
     const lastContact = outreach
       .filter((o) => o.person_id === person.id && o.contacted_on && o.contacted_on >= recent)
@@ -253,14 +265,17 @@ export function candidatesFor(
       person,
       segments,
       total,
+      // Already on the list for this search. Whatever you have set must agree with the ask, and
+      // whatever you have left open does not restrict it, so a type-only search shows everyone
+      // asked about that type anywhere, while a venue narrows it to asks for that venue.
       ask:
         outreach.find(
           (o) =>
             o.goal === 'staff_slot' &&
             o.person_id === person.id &&
-            o.venue_id === brief.venue &&
-            (o.plan_date ?? null) === brief.date &&
-            o.slot === slot
+            (!hasType || (o.slot ?? '') === brief.type) &&
+            (!hasVenue || o.venue_id === brief.venue) &&
+            (!hasDate || (o.plan_date ?? null) === brief.date)
         ) ?? null,
       lastContacted: lastContact ?? null,
       experience: points,
