@@ -15,6 +15,7 @@ export const OUTREACH_GOALS = [
   'thank_donor',
   'staff_slot',
 ];
+export const OFFER_STATUSES = ['offered', 'confirmed', 'withdrawn'];
 export const OUTREACH_STATUSES = ['suggested', 'contacted', 'accepted', 'declined', 'snoozed', 'do_not_contact'];
 
 export class ValidationError extends Error {}
@@ -163,6 +164,22 @@ export const validators = {
       ...(slotAsk || 'plan_date' in b ? { plan_date: planDate } : {}),
     };
   },
+  // What a leader offered to lead at an event. Kept apart from role, which is who actually led.
+  offer: (b) => ({
+    event_id: id(b.event_id, 'event_id'),
+    person_id: optionalId(b.person_id, 'person_id'),
+    leader_name: str(b.leader_name, 'leader_name', { required: true, max: 120 }),
+    title: str(b.title, 'title', { required: true, max: 200 }),
+    genre: str(b.genre, 'genre', { max: 120 }),
+    length: str(b.length, 'length', { max: 60 }),
+    status: oneOf(b.status ?? 'offered', 'status', OFFER_STATUSES),
+    source_ref: str(b.source_ref, 'source_ref', { max: 200 }),
+  }),
+  // Which type a form's genre means, remembered so the next call starts from it.
+  genre_map: (b) => ({
+    genre: str(b.genre, 'genre', { required: true, max: 120 }),
+    type: str(b.type, 'type', { required: true, max: 80 }),
+  }),
   // Money. The Function lets only the finance level touch this resource.
   donation: (b) => ({
     person_id: optionalId(b.person_id, 'person_id'),
@@ -209,6 +226,8 @@ const TABLES = {
     'venue_id',
     'plan_date',
   ],
+  offer: ['event_id', 'person_id', 'leader_name', 'title', 'genre', 'length', 'status', 'source_ref'],
+  genre_map: ['genre', 'type'],
   donation: [
     'person_id',
     'source',
@@ -235,24 +254,38 @@ export async function bootstrap(db) {
         `SELECT * FROM ${t} WHERE deleted_at IS NULL${t === 'person' ? ' AND erased_at IS NULL' : ''} ORDER BY id`
       )
       .all();
-  const [people, activities, events, roles, notes, service, volunteers, outreach, types, places, venues, expertise] =
-    await Promise.all([
-      live('person'),
-      live('activity'),
-      live('event'),
-      live('role'),
-      live('journey_note'),
-      live('service'),
-      live('volunteer'),
-      live('outreach'),
-      db.prepare('SELECT name FROM activity_type ORDER BY name').all(),
-      // City and state, and the postal code's center point rounded to about a kilometer. No street, no code.
-      db
-        .prepare('SELECT person_id, city, state, ROUND(lat, 2) AS lat, ROUND(lng, 2) AS lng FROM person_location')
-        .all(),
-      db.prepare('SELECT id, name, city, state, address, lat, lng FROM venue ORDER BY name').all(),
-      live('expertise'),
-    ]);
+  const [
+    people,
+    activities,
+    events,
+    roles,
+    notes,
+    service,
+    volunteers,
+    outreach,
+    types,
+    places,
+    venues,
+    expertise,
+    offers,
+    genreMap,
+  ] = await Promise.all([
+    live('person'),
+    live('activity'),
+    live('event'),
+    live('role'),
+    live('journey_note'),
+    live('service'),
+    live('volunteer'),
+    live('outreach'),
+    db.prepare('SELECT name FROM activity_type ORDER BY name').all(),
+    // City and state, and the postal code's center point rounded to about a kilometer. No street, no code.
+    db.prepare('SELECT person_id, city, state, ROUND(lat, 2) AS lat, ROUND(lng, 2) AS lng FROM person_location').all(),
+    db.prepare('SELECT id, name, city, state, address, lat, lng FROM venue ORDER BY name').all(),
+    live('expertise'),
+    live('offer'),
+    live('genre_map'),
+  ]);
   return {
     people: people.results,
     activities: activities.results,
@@ -266,6 +299,8 @@ export async function bootstrap(db) {
     locations: places.results,
     venues: venues.results,
     expertise: expertise.results,
+    offers: offers.results,
+    genreMap: genreMap.results,
   };
 }
 
@@ -306,6 +341,13 @@ const ROLE_COLUMN = { person: 'person_id', activity: 'activity_id', event: 'even
 
 /** Same name (ignoring case) already live. Events also match on year, activities on scope. */
 export async function findDuplicate(db, resource, values, exceptId = 0) {
+  if (resource === 'genre_map') {
+    const { results } = await db
+      .prepare('SELECT id FROM genre_map WHERE deleted_at IS NULL AND lower(genre) = lower(?) AND id != ?')
+      .bind(values.genre, exceptId)
+      .all();
+    return results.length > 0;
+  }
   if (resource === 'expertise') {
     const { results } = await db
       .prepare('SELECT id FROM expertise WHERE deleted_at IS NULL AND person_id = ? AND type = ? AND id != ?')
@@ -347,6 +389,18 @@ export async function softDelete(db, resource, rowId, author) {
       const n = results.length;
       throw new ValidationError(
         `It still has ${n} ${n === 1 ? 'role' : 'roles'}. Remove ${n === 1 ? 'it' : 'them'} first.`
+      );
+    }
+  }
+  if (resource === 'event') {
+    const { results } = await db
+      .prepare('SELECT id FROM offer WHERE deleted_at IS NULL AND event_id = ?')
+      .bind(rowId)
+      .all();
+    if (results.length) {
+      const n = results.length;
+      throw new ValidationError(
+        `It still has ${n} ${n === 1 ? 'offer' : 'offers'}. Remove ${n === 1 ? 'it' : 'them'} first.`
       );
     }
   }

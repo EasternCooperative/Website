@@ -120,7 +120,10 @@ describe('the brief in the address', () => {
     const query = 'venue=camp-onas&date=2026-12-20&type=Games';
     expect(briefFromQuery(query)).toEqual(full);
     expect(briefToQuery(full)).toBe(query);
-    expect(briefFromQuery('event=2&date=soon')).toEqual({
+    expect(briefFromQuery(`${query}&event=3`)).toEqual({ ...full, event: 3 });
+    expect(briefToQuery({ ...full, event: 3 })).toBe(`${query}&event=3`);
+    expect(briefFromQuery('event=abc')).not.toHaveProperty('event');
+    expect(briefFromQuery('foo=2&date=soon')).toEqual({
       venue: null,
       date: null,
       type: '',

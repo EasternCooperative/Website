@@ -107,6 +107,24 @@ export interface Outreach {
   plan_date?: string | null;
 }
 
+export interface Offer {
+  id: number;
+  event_id: number;
+  person_id: number | null;
+  leader_name: string;
+  title: string;
+  genre: string | null;
+  length: string | null;
+  status: 'offered' | 'confirmed' | 'withdrawn';
+  /** Which form entry it came from. Passed back unchanged on save. */
+  source_ref?: string | null;
+}
+export interface GenreMapping {
+  id: number;
+  genre: string;
+  type: string;
+}
+
 export type AccessLevel = 'finance' | 'standard';
 export interface AppUser {
   email: string;
@@ -161,6 +179,9 @@ export interface Data {
   locations?: PersonLocation[];
   venues?: VenueRow[];
   expertise?: Expertise[];
+  /** What leaders offered for an event, and the type chosen for each form genre. */
+  offers?: Offer[];
+  genreMap?: GenreMapping[];
   activityTypes: string[];
 }
 
