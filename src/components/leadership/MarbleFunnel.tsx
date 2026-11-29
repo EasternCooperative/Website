@@ -164,20 +164,19 @@ export default function MarbleFunnel({ people, thisYear, selectedId, onSelect, o
             frictionAir: 0.01,
             collisionFilter: { category: marbleCategory(p.chamber), mask: marbleMask(p.chamber) },
           });
-          ids.set(body.id, p.id);
           bodies.push({ body, p, commit: Math.random() * LATEST_COMMIT, wobble: Math.random() < 0.5 ? -1 : 1 });
           Composite.add(engine.world, body);
         });
       };
       live.current = { engine, bodies, statics, radius, pending };
 
-      // A soft note for each impact, pitched by whichever marble was hit.
-      const ids = new Map<number, number>();
+      // A soft note for each impact. The pitch climbs the major scale with depth and resolves on the high do.
       Events.on(engine, 'collisionStart', (e) => {
         for (const { bodyA, bodyB } of e.pairs) {
           const speed = Math.hypot(bodyA.velocity.x - bodyB.velocity.x, bodyA.velocity.y - bodyB.velocity.y);
-          const marble = ids.get(bodyA.id) ?? ids.get(bodyB.id);
-          if (marble !== undefined) sound.current?.play(speed, marble);
+          // Only marbles sound; the walls are silent partners.
+          const marble = [bodyA, bodyB].find((b) => !b.isStatic);
+          if (marble) sound.current?.play(speed, marble.position.y / WEDGE.bottom);
         }
       });
 
