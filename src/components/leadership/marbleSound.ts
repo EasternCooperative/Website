@@ -41,6 +41,8 @@ export const soundSupported = () =>
 export class MarbleSound {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** False while the funnel is scrolled out of view or the tab is hidden: marbles you cannot see stay quiet. */
+  audible = true;
   private voices = 0;
   private last = 0;
   private unlock = () => {
@@ -67,7 +69,7 @@ export class MarbleSound {
     const ctx = this.ctx;
     const level = loudness(speed);
     // A suspended context would queue notes and release them all at once, so skip them instead.
-    if (!ctx || ctx.state !== 'running' || !this.master || !level || this.voices >= MAX_VOICES) return;
+    if (!this.audible || !ctx || ctx.state !== 'running' || !this.master || !level || this.voices >= MAX_VOICES) return;
     const now = ctx.currentTime;
     if ((now - this.last) * 1000 < MIN_GAP_MS) return;
     this.last = now;

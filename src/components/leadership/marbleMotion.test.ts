@@ -1,18 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { DEAD_ZONE, FULL_TILT, MAX_SIDEWAYS, gravityX, shakeStrength } from './marbleMotion';
+import { gravityFrom, shakeStrength } from './marbleMotion';
 
-describe('gravityX', () => {
-  it('ignores a phone held roughly straight and bad readings', () => {
-    expect(gravityX(0)).toBe(0);
-    expect(gravityX(DEAD_ZONE)).toBe(0);
-    expect(gravityX(null)).toBe(0);
-    expect(gravityX(Number.NaN)).toBe(0);
+describe('gravityFrom', () => {
+  it('falls straight down when the phone is held upright', () => {
+    expect(gravityFrom(70, 0)).toEqual({ x: 0, y: 1 });
   });
-  it('leans with the phone, either way, up to a ceiling', () => {
-    expect(gravityX(20)).toBeGreaterThan(0);
-    expect(gravityX(-20)).toBe(-gravityX(20));
-    expect(gravityX(FULL_TILT)).toBeCloseTo(MAX_SIDEWAYS);
-    expect(gravityX(179)).toBeCloseTo(MAX_SIDEWAYS);
+  it('falls toward the top when the phone is turned upside down', () => {
+    expect(gravityFrom(-70, 0)).toEqual({ x: 0, y: -1 });
+  });
+  it('slides toward the low side when the phone is leant', () => {
+    // Rolled so the right edge is low: gravity points right on the screen.
+    const right = gravityFrom(60, 45) as { x: number; y: number };
+    const left = gravityFrom(60, -45) as { x: number; y: number };
+    expect(right.x).toBeGreaterThan(0);
+    expect(left.x).toBe(-right.x);
+    expect(Math.hypot(right.x, right.y)).toBeCloseTo(1);
+  });
+  it('turns with the screen in landscape', () => {
+    // Phone on its left edge (landscape, angle 90): down on the page is the phone's -x.
+    expect(gravityFrom(0, -80, 90)).toEqual({ x: 0, y: 1 });
+    expect(gravityFrom(0, 80, 270)).toEqual({ x: 0, y: 1 });
+  });
+  it('has no opinion when the phone is flat or the reading is bad', () => {
+    expect(gravityFrom(5, 3)).toBeNull();
+    expect(gravityFrom(null, 0)).toBeNull();
+    expect(gravityFrom(Number.NaN, 0)).toBeNull();
   });
 });
 

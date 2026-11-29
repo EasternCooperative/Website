@@ -238,12 +238,12 @@ export default function JourneyView({
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [active, setActive] = useState<Lane | null>(null);
-  // Bars or the marble funnel: the choice is remembered on this device.
+  // The marble funnel is the first thing seen; bars are one tap away, and the choice is remembered on this device.
   const [mode, setModeState] = useState<'bars' | 'marbles'>(() => {
     try {
-      return window.localStorage.getItem(MODE_KEY) === 'marbles' ? 'marbles' : 'bars';
+      return window.localStorage.getItem(MODE_KEY) === 'bars' ? 'bars' : 'marbles';
     } catch {
-      return 'bars';
+      return 'marbles';
     }
   });
   const setMode = (m: 'bars' | 'marbles') => {
@@ -316,10 +316,20 @@ export default function JourneyView({
       open={selectedId !== null}
       list={
         <div>
-          <p className="mb-3 max-w-prose text-sm text-muted">
-            Each person sits at the furthest step their records show. Serving on a committee or the board is its own
-            lane, since it does not need leading first. Set a target and a next step to plan where someone could go.
-          </p>
+          <details className="mb-3 max-w-prose text-sm text-muted">
+            <summary className="w-fit cursor-pointer select-none hover:text-default">How this works</summary>
+            <p className="mt-2">
+              Each person sits at the furthest step their records show. Serving on a committee or the board is its own
+              lane, since it does not need leading first. Set a target and a next step to plan where someone could go.
+            </p>
+            {mode === 'marbles' && (
+              <p className="mt-2">
+                Each marble is a person. The funnel splits below Volunteer: teaching (activities and classes) one way,
+                service (committee or board) the other. Someone serving now goes down the service side even if they have
+                also led. The filters below apply here too.
+              </p>
+            )}
+          </details>
           <ErrorNote message={error} />
           {!board && !error && <p className="text-sm text-muted">Loading…</p>}
           {board && (
@@ -356,12 +366,6 @@ export default function JourneyView({
                   aria-label="Marble funnel"
                   className="mb-5 rounded-xl border border-gray-200 p-4 dark:border-gray-700"
                 >
-                  <p className="mb-3 max-w-prose text-sm text-muted">
-                    Each marble is a person, resting at the furthest step their records show. The funnel splits below
-                    Volunteer: teaching (activities and classes) one way, service (committee or board) the other.
-                    Someone serving now goes down the service side even if they have also led. The filters below apply
-                    here too.
-                  </p>
                   {!marbles && <p className="text-sm text-muted">Loading…</p>}
                   {marbles && (
                     <MarbleFunnel
