@@ -32,6 +32,7 @@ import {
   type Placed,
 } from './marbles';
 import { MarbleSound } from './marbleSound';
+import { gravityX, shakeStrength } from './marbleMotion';
 
 interface Props {
   people: MarbleRow[];
@@ -65,6 +66,7 @@ export default function MarbleFunnel({ people, thisYear, selectedId, onSelect, o
   const select = useRef(selectedId);
   const redraw = useRef<() => void>(() => {});
   const wake = useRef<() => void>(() => {});
+  const motion = useRef({ tilt: (_x: number) => {}, shake: (_s: number) => {} });
   const callbacks = useRef({ onSelect, onPickLane });
   callbacks.current = { onSelect, onPickLane };
   const [caption, setCaption] = useState('');
@@ -340,6 +342,32 @@ export default function MarbleFunnel({ people, thisYear, selectedId, onSelect, o
         if (!frame && !dead) frame = requestAnimationFrame(tick);
       };
 
+      // Easter egg: on a phone, leaning it slides the pile and shaking it jostles everyone,
+      // and then they settle again. Gravity is the only thing that changes, so the funnel's own rules still sort them.
+      const rouse = () => {
+        still = 0;
+        frames = 0;
+        wake.current();
+      };
+      motion.current = {
+        tilt: (x) => {
+          if (Math.abs(x - engine.gravity.x) < 0.02) return;
+          engine.gravity.x = x;
+          rouse();
+        },
+        shake: (strength) => {
+          for (const { body } of bodies) {
+            const a = Math.random() * Math.PI * 2;
+            // Mostly sideways and up a little, never so hard a marble could leave by the top.
+            Body.setVelocity(body, {
+              x: body.velocity.x + Math.cos(a) * strength * 5,
+              y: body.velocity.y - Math.abs(Math.sin(a)) * strength * 3,
+            });
+          }
+          rouse();
+        },
+      };
+
       if (reduced) {
         // No animation: pour everything and let it settle before the first picture.
         for (let i = 0; i < 2400 && !settled(); i++) {
@@ -366,8 +394,38 @@ export default function MarbleFunnel({ people, thisYear, selectedId, onSelect, o
       theme.disconnect();
       live.current = null;
       redraw.current = () => {};
+      motion.current = { tilt: () => {}, shake: () => {} };
     };
   }, [placed, counts]);
+
+  // Phone motion. Android just sends it; iOS wants a tap first, so ask on the first touch of the funnel.
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const portrait = () => !window.screen?.orientation?.angle;
+    let lastShake = 0;
+    const onTilt = (e: DeviceOrientationEvent) => motion.current.tilt(portrait() ? gravityX(e.gamma) : 0);
+    const onMove = (e: DeviceMotionEvent) => {
+      const strength = shakeStrength(e);
+      const now = Date.now();
+      if (!strength || now - lastShake < 150) return;
+      lastShake = now;
+      motion.current.shake(strength);
+    };
+    window.addEventListener('deviceorientation', onTilt);
+    window.addEventListener('devicemotion', onMove);
+    const ask = () => {
+      const request = (window.DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> } | undefined)
+        ?.requestPermission;
+      if (typeof request === 'function') void request.call(window.DeviceMotionEvent).catch(() => {});
+    };
+    canvas.current?.addEventListener('click', ask, { once: true });
+    const el = canvas.current;
+    return () => {
+      window.removeEventListener('deviceorientation', onTilt);
+      window.removeEventListener('devicemotion', onMove);
+      el?.removeEventListener('click', ask);
+    };
+  }, []);
 
   const at = (e: { clientX: number; clientY: number }) => {
     const el = canvas.current as HTMLCanvasElement;
