@@ -231,6 +231,50 @@ describe('Staff an event', () => {
     expect(names(e)).toContain('Ana Expert'); // a type alone says nothing about which event
   });
 
+  it('focuses the field from a start tile', async () => {
+    const c = await open('');
+    await click(buttonWithText(c, /^Venue/));
+    expect(document.activeElement?.id).toBe('staff-venue');
+  });
+
+  it('turns a shortlisted ask for this very search into a no, and matches asks with no slot or date', async () => {
+    const ask = (id: number, over = {}) => ({
+      id,
+      person_id: 1,
+      goal: 'staff_slot',
+      status: 'suggested',
+      contacted_on: null,
+      snooze_until: null,
+      note: null,
+      venue_id: 'camp-onas',
+      slot: 'Games',
+      plan_date: '2026-12-20',
+      ...over,
+    });
+    current.outreach = [ask(9)];
+    const c = await open('#/staff?venue=camp-onas&type=Games&date=2026-12-20');
+    await click(buttonWithText(c, 'Said no'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach/9', method: 'PUT', body: { status: 'declined' } });
+    await cleanup();
+    current.outreach = [ask(10, { status: 'declined', slot: null, plan_date: null, venue_id: 'pendle-hill' })];
+    const d = await open('#/staff?date=2026-12-20');
+    expect(names(d)).toContain('Ana Expert'); // a no with no slot or date is for another event
+    await cleanup();
+    current.outreach = [ask(11, { slot: null, plan_date: null })];
+    const e = await open('#/staff?venue=camp-onas');
+    expect(names(e)).toContain('Ana Expert');
+    await cleanup();
+    current.outreach = [
+      ask(12, { status: 'declined', slot: 'Dance' }), // another type
+      ask(13, { venue_id: 'pendle-hill' }), // another venue
+      ask(14, { plan_date: '2027-01-01' }), // another date
+      ask(15, { status: 'declined', slot: null, venue_id: null, plan_date: null }), // no details at all
+    ];
+    const f = await open('#/staff?venue=camp-onas&type=Games&date=2026-12-20');
+    expect(names(f)).toContain('Ana Expert');
+    expect(f.textContent).not.toContain('Said no for');
+  });
+
   it('hides those who said no or are unavailable until asked, and says so', async () => {
     current.outreach = [
       {
