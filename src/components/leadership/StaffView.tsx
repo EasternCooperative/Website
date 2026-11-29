@@ -12,6 +12,7 @@ import {
   candidatesFor,
   milesTo,
   slotLabel,
+  text,
   type Brief,
   type Candidate,
   type HistoryItem,
@@ -132,16 +133,24 @@ function CandidateCard({
   c,
   busy,
   type,
+  venueLabel,
   onShortlist,
   onExpert,
   onOpen,
+  onSaidNo,
+  onAway,
+  onBack,
 }: {
   c: Candidate;
   busy: boolean;
   type: string;
+  venueLabel: (id: string) => string;
   onShortlist: () => void;
   onExpert: () => void;
   onOpen: () => void;
+  onSaidNo: () => void;
+  onAway: (months: number) => void;
+  onBack: () => void;
 }) {
   const why = c.segments.map((s) => s.detail).filter(Boolean);
   return (
@@ -172,16 +181,58 @@ function CandidateCard({
         {why.length ? why.join(' · ') : type ? `No history with ${type} yet.` : 'No history to show yet.'}
       </p>
       <History c={c} type={type} />
+      {c.declinedElsewhere.length > 0 && (
+        <p className="text-xs text-muted">
+          Said no for{' '}
+          {c.declinedElsewhere
+            .map((o) => [o.venue_id ? venueLabel(o.venue_id) : null, o.plan_date, o.slot].filter(Boolean).join(', '))
+            .join('; ')}
+        </p>
+      )}
       {c.lastContacted && !c.ask && <p className="text-xs text-muted">Contacted {c.lastContacted}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+        {c.unavailable && (
+          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs">
+            {c.unavailable.snooze_until ? `Unavailable until ${c.unavailable.snooze_until}` : 'Unavailable'}
+          </span>
+        )}
         {c.ask ? (
-          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs ${c.ask.status === 'declined' ? 'bg-amber-500/15' : 'bg-primary/10'}`}
+          >
             {ASK_LABEL[c.ask.status] ?? c.ask.status}
           </span>
         ) : (
-          <button type="button" disabled={busy} onClick={onShortlist} className={secondaryBtn + ' px-3 py-1 text-sm'}>
-            Shortlist
+          !c.unavailable && (
+            <button type="button" disabled={busy} onClick={onShortlist} className={secondaryBtn + ' px-3 py-1 text-sm'}>
+              Shortlist
+            </button>
+          )
+        )}
+        {!c.unavailable && c.ask?.status !== 'declined' && (
+          <button type="button" disabled={busy} onClick={onSaidNo} className={linkBtn}>
+            Said no
           </button>
+        )}
+        {c.unavailable || c.ask?.status === 'declined' ? (
+          <button type="button" disabled={busy} onClick={onBack} className={linkBtn}>
+            Back in play
+          </button>
+        ) : (
+          <details className="relative">
+            <summary className={`${linkBtn} cursor-pointer list-none`}>Unavailable…</summary>
+            <span className="absolute left-0 z-10 mt-1 flex w-max flex-col gap-1 rounded-lg border border-gray-200 bg-(--aw-color-bg-page) p-2 shadow dark:border-gray-700">
+              {[
+                [3, 'For 3 months'],
+                [6, 'For 6 months'],
+                [12, 'For a year'],
+              ].map(([m, label]) => (
+                <button key={m} type="button" disabled={busy} onClick={() => onAway(m as number)} className={linkBtn}>
+                  {label}
+                </button>
+              ))}
+            </span>
+          </details>
         )}
         {type && (
           <button type="button" disabled={busy} onClick={onExpert} className={linkBtn}>
@@ -299,26 +350,72 @@ export default function StaffView({
       })
     );
 
-  const chips: { key: 'ledHere' | 'mentorsOnly' | 'includeAway' | 'showEveryone'; label: string }[] = [
+  // Said no: kept as a declined ask, so the answer is on record and the person drops out of the list.
+  const saidNo = (c: Candidate) =>
+    c.ask &&
+    text(c.ask.venue_id) === text(b.venue) &&
+    text(c.ask.plan_date) === text(b.date) &&
+    text(c.ask.slot) === b.type
+      ? move(c.ask, 'declined')
+      : act.run(() =>
+          createOutreach({
+            person_id: c.person.id,
+            goal: 'staff_slot',
+            status: 'declined',
+            contacted_on: now,
+            venue_id: b.venue,
+            plan_date: b.date,
+            slot,
+          })
+        );
+  // Unavailable for a while: a snooze, which the engagement lists already respect.
+  const away = (personId: number, months: number) => {
+    const until = new Date(`${now}T00:00:00Z`);
+    until.setUTCMonth(until.getUTCMonth() + months);
+    return act.run(() =>
+      createOutreach({
+        person_id: personId,
+        goal: 'invite_lead',
+        status: 'snoozed',
+        snooze_until: until.toISOString().slice(0, 10),
+        note: 'Marked unavailable while staffing',
+      })
+    );
+  };
+  const back = (c: Candidate) =>
+    act.run(async () => {
+      if (c.unavailable) await deleteOutreach(c.unavailable.id);
+      if (c.ask?.status === 'declined') await deleteOutreach(c.ask.id);
+    });
+
+  const chips: {
+    key: 'ledHere' | 'mentorsOnly' | 'includeAway' | 'showEveryone';
+    label: string;
+  }[] = [
     ...(b.venue ? [{ key: 'ledHere' as const, label: 'Has led at this venue' }] : []),
     ...(b.type ? [{ key: 'showEveryone' as const, label: `Include people new to ${b.type}` }] : []),
     { key: 'mentorsOnly', label: 'Mentors only' },
-    { key: 'includeAway', label: 'Include hiatus and inactive' },
+    { key: 'includeAway', label: 'Include unavailable people' },
   ];
+  // How many people each "include" chip would bring back, so a chip says what it is hiding.
+  const bringsBack = useMemo(() => {
+    const out: Partial<Record<(typeof chips)[number]['key'], number>> = {};
+    if (!chosen) return out;
+    for (const key of ['includeAway'] as const) {
+      if (!filters[key])
+        out[key] = candidatesFor(data, b, weights, { ...filters, [key]: true }, now, miles).length - candidates.length;
+    }
+    return out;
+  }, [data, b, weights, filters, now, chosen, miles, candidates.length]);
 
   return (
     <div>
-      <p className="mb-4 max-w-prose text-sm text-muted">
-        Pick any of a type, a venue, and a date, in any combination. People are ranked by what their records show, and
-        each score says why. Shortlist, ask, and track the answers here.
-      </p>
-
       {coverage}
 
       <div className="mb-5 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-gray-700">
         <label className="block">
           <span className="mb-1 block text-muted">Type</span>
-          <select value={b.type} onChange={(e) => set({ type: e.target.value })} className={inputCls}>
+          <select id="staff-type" value={b.type} onChange={(e) => set({ type: e.target.value })} className={inputCls}>
             <option value="">Any type</option>
             {data.activityTypes.map((t) => (
               <option key={t} value={t}>
@@ -329,7 +426,12 @@ export default function StaffView({
         </label>
         <label className="block">
           <span className="mb-1 block text-muted">Venue</span>
-          <select value={b.venue ?? ''} onChange={(e) => pickVenue(e.target.value)} className={`${inputCls} max-w-56`}>
+          <select
+            id="staff-venue"
+            value={b.venue ?? ''}
+            onChange={(e) => pickVenue(e.target.value)}
+            className={`${inputCls} max-w-56`}
+          >
             <option value="">Any venue</option>
             {venues.map((v) => (
               <option key={v.id} value={v.id}>
@@ -342,6 +444,7 @@ export default function StaffView({
         <label className="block">
           <span className="mb-1 block text-muted">Date</span>
           <input
+            id="staff-date"
             type="date"
             value={b.date ?? ''}
             onChange={(e) => set({ date: e.target.value || null })}
@@ -399,14 +502,24 @@ export default function StaffView({
       <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
         <div>
           {!chosen && (
-            <div className="rounded-xl border border-gray-200 px-4 py-6 text-sm dark:border-gray-700">
-              <p className="font-medium">Start with whatever you know.</p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-                <li>A type, to see who has led it, most experienced first.</li>
-                <li>A venue, to see who has led there or lives nearby.</li>
-                <li>A date, to see who has led around that time of year.</li>
-              </ul>
-              <p className="mt-3 text-muted">Add more at any time to refine the order. Nothing is decided for you.</p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {(
+                [
+                  ['staff-type', 'Type', 'Who has led it'],
+                  ['staff-venue', 'Venue', 'Who led or lives near'],
+                  ['staff-date', 'Date', 'Who led that time of year'],
+                ] as const
+              ).map(([id, name, hint]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => document.getElementById(id)?.focus()}
+                  className="rounded-xl border border-dashed border-gray-300 px-4 py-5 text-left hover:border-primary dark:border-gray-600"
+                >
+                  <span className="block font-heading text-lg">{name}</span>
+                  <span className="block text-sm text-muted">{hint}</span>
+                </button>
+              ))}
             </div>
           )}
           {chosen && (
@@ -425,6 +538,9 @@ export default function StaffView({
                     }`}
                   >
                     {label}
+                    {!filters[key] && bringsBack[key] ? (
+                      <span className="ml-1.5 tabular-nums opacity-70">+{bringsBack[key]}</span>
+                    ) : null}
                   </button>
                 ))}
               </div>
@@ -447,32 +563,59 @@ export default function StaffView({
                 </label>
               )}
               <details className="mb-3 text-sm">
-                <summary className="cursor-pointer text-muted">How the fit is worked out</summary>
-                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-                  {used.map((k) => (
-                    <label key={k} className="block" title={SEGMENT_HINT[k]}>
-                      <span className="mb-1 block text-muted">{SEGMENT_NAMES[k]} weight</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={10}
-                        step={0.5}
-                        value={weights[k]}
-                        onChange={(e) => {
-                          const n = Number(e.target.value);
-                          if (n >= 0 && n <= 10) setWeights({ ...weights, [k]: n });
+                <summary className="cursor-pointer text-muted">Adjust the ranking</summary>
+                <div className="mt-2 space-y-3">
+                  <div
+                    className="flex h-3 overflow-hidden rounded bg-primary/10"
+                    role="img"
+                    aria-label={`Share of the fit: ${used.map((k) => `${SEGMENT_NAMES[k]} ${weights[k]}`).join(', ')}`}
+                  >
+                    {used.map((k, i) => (
+                      <span
+                        key={k}
+                        title={`${SEGMENT_NAMES[k]}: ${SEGMENT_HINT[k]}`}
+                        className="block h-full border-r border-(--aw-color-bg-page) last:border-r-0"
+                        style={{
+                          width: `${
+                            (weights[k] /
+                              Math.max(
+                                used.reduce((n, u) => n + weights[u], 0),
+                                1
+                              )) *
+                            100
+                          }%`,
+                          opacity: 1 - i * 0.2,
+                          background: 'var(--aw-color-primary-strong)',
                         }}
-                        className={`${inputCls} w-20`}
                       />
-                    </label>
-                  ))}
+                    ))}
+                  </div>
+                  <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
+                    {used.map((k) => (
+                      <label key={k} className="block" title={SEGMENT_HINT[k]}>
+                        <span className="flex justify-between text-muted">
+                          {SEGMENT_NAMES[k]}
+                          <span className="tabular-nums text-default">{weights[k]}</span>
+                        </span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={10}
+                          step={0.5}
+                          value={weights[k]}
+                          onChange={(e) => setWeights({ ...weights, [k]: Number(e.target.value) })}
+                          className="w-full"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                    <dt className="font-semibold uppercase tracking-wide text-muted">Always out</dt>
+                    <dd>Asked not to be contacted</dd>
+                    <dt className="font-semibold uppercase tracking-wide text-muted">Until included</dt>
+                    <dd>Unavailable (hiatus, inactive, said no, set aside), no history in the type</dd>
+                  </dl>
                 </div>
-                <p className="mt-2 text-xs text-muted">
-                  Each part is scored from 0 to 100 percent and weighted, and only the parts you have chosen count. The
-                  score only orders the list. It never decides anything: nobody is left out because of it, except people
-                  who asked not to be contacted, people on hiatus or inactive unless you include them, and, once you
-                  pick a type, people with no history in it unless you include them.
-                </p>
               </details>
               <ErrorNote message={act.error} />
               <p className="mb-2 text-sm text-muted" aria-live="polite">
@@ -505,6 +648,7 @@ export default function StaffView({
                     c={c}
                     busy={act.busy}
                     type={b.type}
+                    venueLabel={venueLabel}
                     onShortlist={() => shortlist(c.person.id)}
                     onExpert={() =>
                       act.run(async () => {
@@ -513,6 +657,9 @@ export default function StaffView({
                       })
                     }
                     onOpen={() => goTo('people', c.person.id)}
+                    onSaidNo={() => saidNo(c)}
+                    onAway={(months) => away(c.person.id, months)}
+                    onBack={() => back(c)}
                   />
                 ))}
               </ul>

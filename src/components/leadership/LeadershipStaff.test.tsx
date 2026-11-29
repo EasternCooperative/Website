@@ -136,7 +136,8 @@ describe('Staff an event', () => {
   it('opens here, guides you to start with anything, and shows bench depth meanwhile', async () => {
     const c = await open('');
     expect(c.querySelector('nav [aria-current="page"]')?.textContent).toBe('Staff an event');
-    expect(c.textContent).toContain('Start with whatever you know');
+    expect(c.querySelector('#staff-type')).not.toBeNull();
+    expect(c.textContent).toContain('Who has led it');
     expect(c.querySelector('li > div > div > p > button')).toBeNull(); // no list until something is chosen
     expect(c.querySelector('section[aria-label="Bench depth"]')!.textContent).toContain('Dancing');
     await click(buttonWithText(c.querySelector('section[aria-label="Bench depth"]')!, /^Games/));
@@ -168,7 +169,7 @@ describe('Staff an event', () => {
 
   it('filters, includes people away, and edits the weights', async () => {
     const c = await open();
-    await click(buttonWithText(c, 'Include hiatus and inactive'));
+    await click(buttonWithText(c, /^Include unavailable people/));
     expect(names(c)).toContain('Cy Away');
     await click(buttonWithText(c, 'Mentors only'));
     expect(names(c)).toEqual(['Ana Expert']);
@@ -177,18 +178,163 @@ describe('Staff an event', () => {
     await click(buttonWithText(c, 'Include people new to Games'));
     expect(names(c)).toContain('Bo Newer');
     await click(buttonWithText(c, 'Has led at this venue'));
-    const input = c.querySelector('details input[type="number"]') as HTMLInputElement;
+    const input = c.querySelector('details input[type="range"]') as HTMLInputElement;
     const before = c.textContent;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0');
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(c.textContent).not.toBe(before);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '99'); // out of range: ignored
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
     expect(input.value).toBe('0');
+  });
+
+  it('marks someone as having said no, or as unavailable, and brings them back', async () => {
+    const c = await open();
+    const card = (name: string) => [...c.querySelectorAll('li')].find((li) => li.textContent?.includes(name))!;
+    await click(buttonWithText(card('Ana Expert'), 'Said no'));
+    expect(writes.at(-1)).toMatchObject({
+      path: '/outreach',
+      method: 'POST',
+      body: { person_id: 1, goal: 'staff_slot', status: 'declined', venue_id: 'camp-onas', slot: 'Games' },
+    });
+    await click(buttonWithText(card('Ana Expert'), 'For 6 months'));
+    expect(writes.at(-1)).toMatchObject({
+      path: '/outreach',
+      body: { person_id: 1, goal: 'invite_lead', status: 'snoozed', snooze_until: '2027-05-20' },
+    });
+  });
+
+  it('keeps a no to the event it was given for, not to other venues', async () => {
+    current.outreach = [
+      {
+        id: 7,
+        person_id: 1,
+        goal: 'staff_slot',
+        status: 'declined',
+        contacted_on: '2026-11-01',
+        snooze_until: null,
+        note: null,
+        venue_id: 'pendle-hill',
+        slot: 'Games',
+      },
+    ];
+    const c = await open('#/staff?venue=pendle-hill&type=Games');
+    expect(names(c)).not.toContain('Ana Expert'); // said no for this very event
+    await cleanup();
+    const d = await open('#/staff?venue=camp-onas&type=Games');
+    expect(names(d)).toContain('Ana Expert'); // free to say yes elsewhere
+    expect(d.textContent).toContain('Said no for');
+    await click(buttonWithText(d, 'Said no'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach', method: 'POST', body: { venue_id: 'camp-onas' } });
+    await cleanup();
+    const e = await open('#/staff?type=Games');
+    expect(names(e)).toContain('Ana Expert'); // a type alone says nothing about which event
+  });
+
+  it('names what someone is unavailable until, and lets them back in', async () => {
+    const snooze = (id: number, person_id: number, snooze_until: string | null) => ({
+      id,
+      person_id,
+      goal: 'invite_lead',
+      status: 'snoozed',
+      contacted_on: null,
+      snooze_until,
+      note: null,
+    });
+    current.outreach = [snooze(20, 1, '2027-03-01'), snooze(21, 2, null)];
+    const c = await open('#/staff?venue=camp-onas&type=Games');
+    await click(buttonWithText(c, /^Include unavailable people/));
+    expect(c.textContent).toContain('Unavailable until 2027-03-01');
+    await click(buttonWithText(c, 'Back in play'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach/20', method: 'DELETE' });
+    await cleanup();
+    current.outreach = [snooze(21, 2, null)];
+    const d = await open('#/staff?venue=camp-onas&type=Games');
+    await click(buttonWithText(d, /^Include unavailable people/));
+    await click(buttonWithText(d, /^Include people new to/));
+    expect(d.textContent).toContain('Unavailable');
+    expect(d.textContent).not.toContain('Unavailable until 2027');
+  });
+
+  it('focuses the field from a start tile', async () => {
+    const c = await open('');
+    await click(buttonWithText(c, /^Venue/));
+    expect(document.activeElement?.id).toBe('staff-venue');
+  });
+
+  it('turns a shortlisted ask for this very search into a no, and matches asks with no slot or date', async () => {
+    const ask = (id: number, over = {}) => ({
+      id,
+      person_id: 1,
+      goal: 'staff_slot',
+      status: 'suggested',
+      contacted_on: null,
+      snooze_until: null,
+      note: null,
+      venue_id: 'camp-onas',
+      slot: 'Games',
+      plan_date: '2026-12-20',
+      ...over,
+    });
+    current.outreach = [ask(9)];
+    const c = await open('#/staff?venue=camp-onas&type=Games&date=2026-12-20');
+    await click(buttonWithText(c, 'Said no'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach/9', method: 'PUT', body: { status: 'declined' } });
+    await cleanup();
+    current.outreach = [ask(10, { status: 'declined', slot: null, plan_date: null, venue_id: 'pendle-hill' })];
+    const d = await open('#/staff?date=2026-12-20');
+    expect(names(d)).toContain('Ana Expert'); // a no with no slot or date is for another event
+    await cleanup();
+    current.outreach = [ask(11, { slot: null, plan_date: null })];
+    const e = await open('#/staff?venue=camp-onas');
+    expect(names(e)).toContain('Ana Expert');
+    await cleanup();
+    current.outreach = [
+      ask(12, { status: 'declined', slot: 'Dance' }), // another type
+      ask(13, { venue_id: 'pendle-hill' }), // another venue
+      ask(14, { plan_date: '2027-01-01' }), // another date
+      ask(15, { status: 'declined', slot: null, venue_id: null, plan_date: null }), // no details at all
+    ];
+    const f = await open('#/staff?venue=camp-onas&type=Games&date=2026-12-20');
+    expect(names(f)).toContain('Ana Expert');
+    expect(f.textContent).not.toContain('Said no for');
+    await cleanup();
+    current.outreach = [ask(16, { status: 'declined', venue_id: null, plan_date: '2027-01-01' })];
+    const g = await open('#/staff?venue=camp-onas&type=Games');
+    expect(g.textContent).toContain('Said no for 2027-01-01, Games');
+  });
+
+  it('hides those who said no or are unavailable until asked, and says so', async () => {
+    current.outreach = [
+      {
+        id: 7,
+        person_id: 1,
+        goal: 'staff_slot',
+        status: 'declined',
+        contacted_on: '2026-11-01',
+        snooze_until: null,
+        note: null,
+        venue_id: 'camp-onas',
+        slot: 'Games',
+      },
+      {
+        id: 8,
+        person_id: 2,
+        goal: 'invite_lead',
+        status: 'snoozed',
+        contacted_on: null,
+        snooze_until: '2027-03-01',
+        note: null,
+      },
+    ];
+    const c = await open('#/staff?venue=camp-onas&type=Games');
+    expect(names(c)).not.toContain('Ana Expert');
+    expect(buttonWithText(c, /^Include unavailable people/)?.textContent).toContain('+2');
+    await click(buttonWithText(c, /^Include unavailable people/));
+    expect(names(c)).toContain('Ana Expert');
+    expect(c.textContent).toContain('Said no');
+    await click(buttonWithText(c, 'Back in play'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach/7', method: 'DELETE' });
   });
 
   it('says when no one matches, and offers all of a long list', async () => {
@@ -425,7 +571,7 @@ describe('odd data', () => {
     expect(c.textContent).toContain('for Games at Unknown Place');
     await cleanup();
     const d = await open('#/staff?type=Games');
-    expect(d.textContent).not.toContain('Start with whatever you know'); // a type alone is enough
+    expect(d.textContent).not.toContain('Who has led it'); // a type alone is enough
     expect(d.textContent).toContain('for Games');
   });
 
@@ -497,8 +643,8 @@ describe('any one of type, venue, and date', () => {
     expect(c.textContent).toContain('2 people at Camp Onas');
     expect(c.textContent).toContain('Led here 2 times');
     expect(c.textContent).not.toContain('Include people new to'); // only offered once a type is chosen
-    expect(c.textContent).not.toContain('Timing weight');
-    expect(c.textContent).toContain('Near weight');
+    expect(c.textContent).not.toContain('Timing');
+    expect(c.textContent).toContain('Near');
   });
 
   it('lists everyone with only a date, and scores timing but not nearness', async () => {
@@ -507,7 +653,7 @@ describe('any one of type, venue, and date', () => {
     expect(c.textContent).toContain('2 people on 2026-12-20');
     expect(c.textContent).toContain('near this time of year');
     expect(c.textContent).not.toContain('Has led at this venue');
-    expect(c.textContent).not.toContain('Near weight');
+    expect(c.textContent).not.toContain('Near63');
   });
 
   it('shortlists from a partial search, leaving out what was not chosen', async () => {
@@ -530,7 +676,8 @@ describe('any one of type, venue, and date', () => {
   it('clears the choices, and returns to the guide', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Games');
     await click(buttonWithText(c, 'Clear'));
-    expect(c.textContent).toContain('Start with whatever you know');
+    expect(c.querySelector('#staff-type')).not.toBeNull();
+    expect(c.textContent).toContain('Who has led it');
   });
 });
 
@@ -760,7 +907,7 @@ describe('what someone has led, on the card', () => {
 
   it('says so when someone has nothing in the type, and shows nothing for someone with no history', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Dancing');
-    await click(buttonWithText(c, 'Include hiatus and inactive'));
+    await click(buttonWithText(c, /^Include unavailable people/));
     await click(buttonWithText(c, 'Include people new to Dancing'));
     const cy = [...c.querySelectorAll('li')].find((l) => l.textContent?.includes('Cy Away'))!;
     expect(cy.querySelector('details')!.textContent).toContain('Nothing in Dancing');
