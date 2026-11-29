@@ -197,7 +197,7 @@ describe('the Journey view', () => {
     expect(text).toContain('Person A');
     expect(text).toContain('Registered for 3 events');
     expect(text).toContain('Show more (2)');
-    expect(text).toContain('1 more are supporters only'.replace('1', '1')); // 5 supporters - 4 attendees
+    expect(text).toContain('1 more are supporters only'); // 5 supporters - 4 attendees
     expect(queries[0]).toBe('exclude_do_not_contact=1');
     await click(buttonWithText(c, /Show more/));
     await settle();
