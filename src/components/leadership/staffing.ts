@@ -57,6 +57,10 @@ export interface Candidate {
   ask: Outreach | null;
   /** When they were last contacted for anything, if lately. */
   lastContacted: string | null;
+  /** Said no to the same type elsewhere or at another time: worth knowing, but it rules no one out. */
+  declinedElsewhere: Outreach[];
+  /** Set aside as not available until a date (or with no end), if someone marked them so. */
+  unavailable: Outreach | null;
   /** The mark that says they are an expert in this type, if one was set. */
   expert: Expertise | null;
   /** "Ottsville, PA", when their location is known. */
@@ -73,6 +77,7 @@ export interface StaffFilters {
   showEveryone: boolean;
   ledHere: boolean;
   mentorsOnly: boolean;
+  /** Bring back everyone who is not available: on hiatus, inactive, said no to this ask, or marked unavailable. */
   includeAway: boolean;
 }
 export const DEFAULT_STAFF_FILTERS: StaffFilters = {
@@ -150,6 +155,32 @@ export function candidatesFor(
   const out: Candidate[] = [];
   for (const person of data.people) {
     if (blocked.has(person.id)) continue;
+    // Already on the list for this search. Whatever you have set must agree with the ask, and
+    // whatever you have left open does not restrict it, so a type-only search shows everyone
+    // asked about that type anywhere, while a venue narrows it to asks for that venue.
+    const mine = outreach.filter((o) => o.goal === 'staff_slot' && o.person_id === person.id);
+    // A no belongs to the event it was given for: the same type, venue, and date as this search.
+    const sameEvent = (o: Outreach) =>
+      (o.slot ?? '') === brief.type && (o.venue_id ?? null) === brief.venue && (o.plan_date ?? null) === brief.date;
+    const related = (o: Outreach) =>
+      (!hasType || (o.slot ?? '') === brief.type) &&
+      (!hasVenue || o.venue_id === brief.venue) &&
+      (!hasDate || (o.plan_date ?? null) === brief.date);
+    const declinedHere = mine.find((o) => o.status === 'declined' && sameEvent(o)) ?? null;
+    // Said no to something else (another venue or date) says nothing about this one.
+    const declinedElsewhere = mine.filter(
+      (o) => o.status === 'declined' && (!hasType || (o.slot ?? '') === brief.type) && !sameEvent(o)
+    );
+    const ask = declinedHere ?? mine.find((o) => o.status !== 'declined' && related(o)) ?? null;
+    const unavailable =
+      outreach.find(
+        (o) =>
+          o.person_id === person.id &&
+          o.goal !== 'staff_slot' &&
+          o.status === 'snoozed' &&
+          (!o.snooze_until || o.snooze_until >= today)
+      ) ?? null;
+    if (!filters.includeAway && (unavailable || declinedHere)) continue;
     const away = person.status !== 'active';
     if (away && !filters.includeAway) continue;
     if (filters.mentorsOnly && !person.mentor) continue;
@@ -267,18 +298,9 @@ export function candidatesFor(
       person,
       segments,
       total,
-      // Already on the list for this search. Whatever you have set must agree with the ask, and
-      // whatever you have left open does not restrict it, so a type-only search shows everyone
-      // asked about that type anywhere, while a venue narrows it to asks for that venue.
-      ask:
-        outreach.find(
-          (o) =>
-            o.goal === 'staff_slot' &&
-            o.person_id === person.id &&
-            (!hasType || (o.slot ?? '') === brief.type) &&
-            (!hasVenue || o.venue_id === brief.venue) &&
-            (!hasDate || (o.plan_date ?? null) === brief.date)
-        ) ?? null,
+      ask,
+      declinedElsewhere,
+      unavailable,
       lastContacted: lastContact ?? null,
       experience: points,
       ledHere,
