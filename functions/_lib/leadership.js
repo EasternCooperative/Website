@@ -145,9 +145,11 @@ export const validators = {
   outreach: (b) => {
     const goal = oneOf(b.goal, 'goal', OUTREACH_GOALS);
     const slotAsk = goal === 'staff_slot';
-    const slot = str(b.slot, 'slot', { max: 120, required: slotAsk });
-    const venueId = str(b.venue_id, 'venue_id', { max: 120, required: slotAsk });
+    // A staffing ask may come from a partial search, so any one of type, venue, or date will do.
+    const slot = str(b.slot, 'slot', { max: 120 });
+    const venueId = str(b.venue_id, 'venue_id', { max: 120 });
     const planDate = partialDate(b.plan_date, 'plan_date');
+    if (slotAsk && !slot && !venueId && !planDate) throw new ValidationError('Name a type, a venue, or a date');
     return {
       person_id: id(b.person_id, 'person_id'),
       goal,
@@ -312,13 +314,14 @@ export async function findDuplicate(db, resource, values, exceptId = 0) {
     return results.length > 0;
   }
   if (resource === 'outreach') {
-    // One live ask per person, event, and slot.
+    // One live ask per person, venue, date, and slot. A missing part counts as a value, so two
+    // asks that both leave out the venue still clash (a unique index treats NULLs as distinct).
     if (values.goal !== 'staff_slot') return false;
     const { results } = await db
       .prepare(
-        "SELECT id FROM outreach WHERE deleted_at IS NULL AND goal = 'staff_slot' AND person_id = ? AND venue_id = ? AND slot = ? AND COALESCE(plan_date, '') = ? AND id != ?"
+        "SELECT id FROM outreach WHERE deleted_at IS NULL AND goal = 'staff_slot' AND person_id = ? AND COALESCE(venue_id, '') = ? AND COALESCE(slot, '') = ? AND COALESCE(plan_date, '') = ? AND id != ?"
       )
-      .bind(values.person_id, values.venue_id, values.slot, values.plan_date ?? '', exceptId)
+      .bind(values.person_id, values.venue_id ?? '', values.slot ?? '', values.plan_date ?? '', exceptId)
       .all();
     return results.length > 0;
   }

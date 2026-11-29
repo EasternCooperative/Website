@@ -130,19 +130,20 @@ describe('the brief in the address', () => {
 });
 
 describe('Staff an event', () => {
-  it('opens here, asks for a venue and a type, and shows bench depth meanwhile', async () => {
+  it('opens here, guides you to start with anything, and shows bench depth meanwhile', async () => {
     const c = await open('');
     expect(c.querySelector('nav [aria-current="page"]')?.textContent).toBe('Staff an event');
-    expect(c.textContent).toContain('Choose a venue and a type');
+    expect(c.textContent).toContain('Start with whatever you know');
+    expect(c.querySelector('li > div > div > p > button')).toBeNull(); // no list until something is chosen
     expect(c.querySelector('section[aria-label="Bench depth"]')!.textContent).toContain('Dancing');
     await click(buttonWithText(c.querySelector('section[aria-label="Bench depth"]')!, /^Games/));
     expect(window.location.hash).toBe('#/staff?type=Games');
-    await choose(select(c, 'Where'), 'camp-onas');
+    await choose(select(c, 'Venue'), 'camp-onas');
     expect(window.location.hash).toBe('#/staff?venue=camp-onas&type=Games');
-    expect(c.textContent).toContain('2 people'); // Cy is on hiatus
+    expect(c.textContent).toContain('1 person for Games at Camp Onas'); // Bo is new to Games, Cy on hiatus
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(c, 'When'), '2026-12-20');
-      input(c, 'When').dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(c, 'Date'), '2026-12-20');
+      input(c, 'Date').dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(window.location.hash).toBe('#/staff?venue=camp-onas&date=2026-12-20&type=Games');
     expect(c.textContent).toContain('for Games at Camp Onas on 2026-12-20');
@@ -150,14 +151,15 @@ describe('Staff an event', () => {
 
   it('ranks people with reasons, from the venue and the date', async () => {
     const c = await open();
-    expect(names(c)).toEqual(['Ana Expert', 'Bo Newer']); // experience decides
+    expect(names(c)).toEqual(['Ana Expert']); // Bo has no Games history, so is left out
+    expect(c.textContent).toContain('Show 1 more with no history in Games');
     const text = c.textContent ?? '';
     expect(text).toContain('Led Games 2 times, last in 2026');
     expect(text).not.toContain('ready to lead');
     expect(c.textContent).not.toContain('Interest');
     expect(text).toContain('Led here 2 times');
     expect(c.querySelector('label select option[value="__new"]')).not.toBeNull(); // a venue can be added
-    expect(select(c, 'Where').value).toBe('camp-onas');
+    expect(select(c, 'Venue').value).toBe('camp-onas');
     expect(c.textContent).not.toContain('recurring');
   });
 
@@ -168,8 +170,9 @@ describe('Staff an event', () => {
     await click(buttonWithText(c, 'Mentors only'));
     expect(names(c)).toEqual(['Ana Expert']);
     await click(buttonWithText(c, 'Mentors only'));
-    await click(buttonWithText(c, 'Has led this type'));
-    expect(names(c)).not.toContain('Bo Newer');
+    expect(names(c)).not.toContain('Bo Newer'); // no history in Games
+    await click(buttonWithText(c, 'Include people new to Games'));
+    expect(names(c)).toContain('Bo Newer');
     await click(buttonWithText(c, 'Has led at this venue'));
     const input = c.querySelector('details input[type="number"]') as HTMLInputElement;
     const before = c.textContent;
@@ -187,15 +190,15 @@ describe('Staff an event', () => {
 
   it('says when no one matches, and offers all of a long list', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Dancing');
-    await click(buttonWithText(c, 'Has led this type'));
     expect(c.textContent).toContain('No one matches');
+    expect(c.textContent).toContain('Show 2 more with no history in Dancing');
     await cleanup();
     const many = base();
     many.people = Array.from({ length: 20 }, (_, i) => person(i + 1, `Person ${String(i + 1).padStart(2, '0')}`));
     many.roles = [];
     many.notes = [];
     current = many;
-    const d = await open();
+    const d = await open('#/staff?venue=camp-onas');
     expect(d.querySelectorAll('ul > li > div > div > p > button')).toHaveLength(15);
     await click(buttonWithText(d, 'Show all 20'));
     expect(d.querySelectorAll('ul > li > div > div > p > button')).toHaveLength(20);
@@ -233,7 +236,7 @@ describe('the slate', () => {
     ];
     await cleanup();
     const d = await open();
-    expect(d.querySelector('section[aria-label="Slate"]')!.textContent).toContain('Ana Expert');
+    expect(d.querySelector('section[aria-label="Asks"]')!.textContent).toContain('Ana Expert');
     expect(d.textContent).toContain('On the shortlist');
   });
 
@@ -296,9 +299,10 @@ describe('the slate', () => {
       }, // another slot
     ];
     const c = await open();
-    const slate = c.querySelector('section[aria-label="Slate"]')!;
+    const slate = c.querySelector('section[aria-label="Asks"]')!;
+    await choose(select(slate, 'Show'), 'all');
     expect(slate.textContent).toContain('Someone'); // a person no longer in the list
-    expect(slate.textContent).not.toContain('Dance');
+    expect(slate.textContent).toContain('Dance'); // every ask is listed, whatever it was for
     await click(buttonWithText(slate, 'Mark asked'));
     expect(writes.at(-1)).toMatchObject({
       path: '/outreach/5',
@@ -312,11 +316,38 @@ describe('the slate', () => {
     });
     await click(buttonWithText(slate, 'Said no'));
     expect(writes.at(-1)).toMatchObject({ path: '/outreach/6', body: { status: 'declined' } });
-    await click(slate.querySelector('[aria-label="Remove Ana Expert from the slate"]'));
+    await click(slate.querySelector('[aria-label="Remove Ana Expert from the list"]'));
     expect(writes.at(-1)).toMatchObject({ path: '/outreach/5', method: 'DELETE' });
     await click(buttonWithText(slate, 'Record the role'));
     await settle();
     expect(window.location.hash).toBe('#/events');
+  });
+
+  it('shows asks still waiting by default, and filters by answer', async () => {
+    const ask = (id: number, person_id: number, status: string) => ({
+      id,
+      person_id,
+      goal: 'staff_slot',
+      status,
+      contacted_on: null,
+      snooze_until: null,
+      note: null,
+      venue_id: 'camp-onas',
+      slot: 'Games',
+    });
+    current.outreach = [ask(1, 1, 'suggested'), ask(2, 2, 'accepted'), ask(3, 3, 'declined')];
+    const c = await open();
+    const panel = c.querySelector('section[aria-label="Asks"]')!;
+    expect(panel.textContent).toContain('Ana Expert');
+    expect(panel.textContent).not.toContain('Bo Newer');
+    expect(panel.textContent).not.toContain('Cy Away');
+    await choose(select(panel, 'Show'), 'accepted');
+    expect(panel.textContent).toContain('Bo Newer');
+    expect(panel.textContent).not.toContain('Ana Expert');
+    await choose(select(panel, 'Show'), 'declined');
+    expect(panel.textContent).toContain('Cy Away');
+    await choose(select(panel, 'Show'), 'all');
+    expect(['Ana Expert', 'Bo Newer', 'Cy Away'].every((n) => panel.textContent?.includes(n))).toBe(true);
   });
 
   it('shows why an ask failed', async () => {
@@ -338,7 +369,7 @@ describe('the slate', () => {
         note: null,
       },
     ];
-    const c = await open();
+    const c = await open('#/staff?venue=camp-onas');
     expect(c.textContent).toContain('Contacted 2026-11-02');
     await click(buttonWithText(c, 'Bo Newer'));
     await settle();
@@ -387,16 +418,17 @@ describe('odd data', () => {
       },
     ];
     const c = await open('#/staff?venue=unknown-place&type=Games');
-    expect([...select(c, 'Where').options].map((o) => o.textContent)).toContain('Unknown Place');
+    expect([...select(c, 'Venue').options].map((o) => o.textContent)).toContain('Unknown Place');
     expect(c.textContent).toContain('for Games at Unknown Place');
     await cleanup();
     const d = await open('#/staff?type=Games');
-    expect(d.textContent).toContain('Choose a venue and a type');
+    expect(d.textContent).not.toContain('Start with whatever you know'); // a type alone is enough
+    expect(d.textContent).toContain('for Games');
   });
 
   it('can step back from a venue', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Games');
-    await choose(select(c, 'Where'), '');
+    await choose(select(c, 'Venue'), '');
     expect(window.location.hash).not.toContain('venue=');
   });
 
@@ -429,6 +461,7 @@ describe('distance', () => {
     expect(c.textContent).toContain('Near Ottsville, PA');
     expect(c.textContent).toContain('About 0 miles away (Ottsville)');
     expect(c.textContent).toContain('of Camp Onas. People with no known location stay in.');
+    await click(buttonWithText(c, 'Include people new to Games'));
     expect(names(c)).toContain('Bo Newer');
     await choose(select(c, 'Live within'), '50');
     expect(names(c)).not.toContain('Bo Newer');
@@ -447,17 +480,68 @@ describe('distance', () => {
   });
 });
 
+describe('any one of type, venue, and date', () => {
+  it('lists people with only a type', async () => {
+    const c = await open('#/staff?type=Games');
+    expect(names(c)).toEqual(['Ana Expert']);
+    expect(c.textContent).toContain('1 person for Games');
+    expect(c.querySelectorAll('dl > div')).toHaveLength(2); // experience and availability only
+  });
+
+  it('lists everyone with only a venue, and scores nearness but not timing', async () => {
+    const c = await open('#/staff?venue=camp-onas');
+    expect(names(c)).toEqual(['Ana Expert', 'Bo Newer']);
+    expect(c.textContent).toContain('2 people at Camp Onas');
+    expect(c.textContent).toContain('Led here 2 times');
+    expect(c.textContent).not.toContain('Include people new to'); // only offered once a type is chosen
+    expect(c.textContent).not.toContain('Timing weight');
+    expect(c.textContent).toContain('Near weight');
+  });
+
+  it('lists everyone with only a date, and scores timing but not nearness', async () => {
+    const c = await open('#/staff?date=2026-12-20');
+    expect(names(c)).toEqual(['Ana Expert', 'Bo Newer']);
+    expect(c.textContent).toContain('2 people on 2026-12-20');
+    expect(c.textContent).toContain('near this time of year');
+    expect(c.textContent).not.toContain('Has led at this venue');
+    expect(c.textContent).not.toContain('Near weight');
+  });
+
+  it('shortlists from a partial search, leaving out what was not chosen', async () => {
+    const c = await open('#/staff?date=2026-12-20');
+    await click([...c.querySelectorAll('button')].find((b) => b.textContent === 'Shortlist') ?? null);
+    expect(writes.at(-1)).toEqual({
+      path: '/outreach',
+      method: 'POST',
+      body: {
+        person_id: 1,
+        goal: 'staff_slot',
+        status: 'suggested',
+        venue_id: null,
+        plan_date: '2026-12-20',
+        slot: null,
+      },
+    });
+  });
+
+  it('clears the choices, and returns to the guide', async () => {
+    const c = await open('#/staff?venue=camp-onas&type=Games');
+    await click(buttonWithText(c, 'Clear'));
+    expect(c.textContent).toContain('Start with whatever you know');
+  });
+});
+
 describe('planning for a venue', () => {
   const pickWatson = async (c: Element) => {
-    await choose(select(c, 'Where'), 'the-y-at-watson-woods');
+    await choose(select(c, 'Venue'), 'the-y-at-watson-woods');
     await choose(select(c, 'Type'), 'Games');
   };
   const shortlistFirst = (c: Element) =>
     click([...c.querySelectorAll('button')].find((b) => b.textContent === 'Shortlist') ?? null);
   const setDate = async (c: Element, value: string) =>
     act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(c, 'When'), value);
-      input(c, 'When').dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(c, 'Date'), value);
+      input(c, 'Date').dispatchEvent(new Event('input', { bubbles: true }));
     });
 
   it('needs only a venue and a type, and no event is involved', async () => {
@@ -487,7 +571,7 @@ describe('planning for a venue', () => {
     });
   });
 
-  it('keeps the planned date on the ask, and shows only asks for that venue, date, and slot', async () => {
+  it('keeps the planned date on the ask, and lists every ask with its venue and date', async () => {
     current.outreach = [
       {
         id: 5,
@@ -517,9 +601,10 @@ describe('planning for a venue', () => {
     const c = await open('#/staff');
     await pickWatson(c);
     await setDate(c, '2027-01-02');
-    const slate = c.querySelector('section[aria-label="Slate"]')!.textContent;
+    const slate = c.querySelector('section[aria-label="Asks"]')!.textContent;
     expect(slate).toContain('Bo Newer');
-    expect(slate).not.toContain('Ana Expert');
+    expect(slate).toContain('Ana Expert');
+    expect(slate).toContain('Games · The Y at Watson Woods · 2027-01-02');
     await shortlistFirst(c);
     expect(writes.at(-1)!.body).toMatchObject({ plan_date: '2027-01-02' });
   });
@@ -534,7 +619,7 @@ describe('planning for a venue', () => {
 
   it('follows a change of date or venue', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Games');
-    await choose(select(c, 'Where'), 'the-y-at-watson-woods');
+    await choose(select(c, 'Venue'), 'the-y-at-watson-woods');
     expect(window.location.hash).toContain('venue=the-y-at-watson-woods');
     await setDate(c, '2027-01-02');
     expect(window.location.hash).toContain('date=2027-01-02');
@@ -558,7 +643,7 @@ describe('adding a venue', () => {
 
   it('adds a venue from a name and an address, then chooses it', async () => {
     const c = await open();
-    await choose(select(c, 'Where'), '__new');
+    await choose(select(c, 'Venue'), '__new');
     expect(buttonWithText(c, 'Add venue')!.disabled).toBe(true);
     await fill(c, ' New Place ', ' 609 Geigel Hill Rd, Ottsville, PA ');
     await click(buttonWithText(c, 'Add venue'));
@@ -574,7 +659,7 @@ describe('adding a venue', () => {
 
   it('shows why it could not be added, and can be cancelled', async () => {
     const c = await open();
-    await choose(select(c, 'Where'), '__new');
+    await choose(select(c, 'Venue'), '__new');
     await fill(c, 'X', 'Nowhere Lane');
     fail = 'That address could not be found.';
     await click(buttonWithText(c, 'Add venue'));
@@ -588,7 +673,7 @@ describe('adding a venue', () => {
     current.venues = [{ id: 'my-place', name: 'My Place', city: 'Ottsville', state: 'PA', lat: 40.3, lng: -75.1 }];
     current.locations = [{ person_id: 1, city: 'Ottsville', state: 'PA', lat: 40.31, lng: -75.1 }];
     const c = await open('#/staff?venue=my-place&date=2027-06-18&type=Games');
-    expect([...select(c, 'Where').options].map((o) => o.textContent)).toContain('My Place');
+    expect([...select(c, 'Venue').options].map((o) => o.textContent)).toContain('My Place');
     expect(c.textContent).toContain('Live within');
     expect(c.textContent).toContain('of My Place.');
   });
@@ -673,6 +758,7 @@ describe('what someone has led, on the card', () => {
   it('says so when someone has nothing in the type, and shows nothing for someone with no history', async () => {
     const c = await open('#/staff?venue=camp-onas&type=Dancing');
     await click(buttonWithText(c, 'Include hiatus and inactive'));
+    await click(buttonWithText(c, 'Include people new to Dancing'));
     const cy = [...c.querySelectorAll('li')].find((l) => l.textContent?.includes('Cy Away'))!;
     expect(cy.querySelector('details')!.textContent).toContain('Nothing in Dancing');
     await cleanup();

@@ -121,6 +121,7 @@ const brief: Brief = {
   date: '2026-06-20',
   type: 'Games',
 };
+const everyone = { ...DEFAULT_STAFF_FILTERS, showEveryone: true };
 const run = (b: Brief = brief, f = DEFAULT_STAFF_FILTERS, miles?: Map<number, number>) =>
   candidatesFor(data, b, DEFAULT_STAFF_WEIGHTS, f, '2026-11-20', miles);
 const seg = (name: string, key: string) =>
@@ -150,11 +151,11 @@ describe('candidatesFor', () => {
   it('explains experience in words, counting helping at half and a specific activity extra', () => {
     const ana = seg('Ana Expert', 'experience');
     expect(ana.detail).toBe('Led Games 3 times, last in 2026');
-    expect(ana.value).toBeCloseTo(2.5 / 6, 5); // two classes and an activity worth half; six fills the bar
+    expect(ana.value).toBeCloseTo(1 - Math.exp(-2.5 / 6), 5); // two classes and an activity worth half
     expect(seg('Bo Newer', 'experience').detail).toBe('Helped with Games');
     const helpedBo = run().find((c) => c.person.name === 'Bo Newer')!.segments[0];
     expect(helpedBo.detail).toBe('Helped with Games');
-    expect(helpedBo.value).toBeCloseTo(0.25 / 6, 5); // helping with an activity is a quarter
+    expect(helpedBo.value).toBeCloseTo(1 - Math.exp(-0.25 / 6), 5); // helping with an activity is a quarter
     expect(helpedBo.value).toBeLessThan(ana.value);
   });
 
@@ -178,9 +179,10 @@ describe('candidatesFor', () => {
   });
 
   it('counts leading at the same venue and near the same time of year, and uses distance when known', () => {
-    expect(seg('Ana Expert', 'nearness')).toMatchObject({ value: 2 / 3, detail: 'Led here 2 times' });
-    expect(seg('Ana Expert', 'timing')).toMatchObject({ value: 2 / 3, detail: 'Led 2 times near this time of year' });
-    const withMiles = run(brief, DEFAULT_STAFF_FILTERS, new Map([[7, 30]]));
+    expect(seg('Ana Expert', 'nearness')).toMatchObject({ detail: 'Led here 2 times' });
+    expect(seg('Ana Expert', 'nearness').value).toBeCloseTo(1 - Math.exp(-1), 5);
+    expect(seg('Ana Expert', 'timing')).toMatchObject({ detail: 'Led 2 times near this time of year' });
+    const withMiles = run(brief, everyone, new Map([[7, 30]]));
     expect(withMiles.find((c) => c.person.name === 'Gus Nobody')!.segments[2]).toMatchObject({
       value: 0.8,
       detail: 'About 30 miles away',
@@ -198,9 +200,19 @@ describe('candidatesFor', () => {
     );
   });
 
-  it('filters to people who have led the type, led at the venue, or mentor', () => {
-    const ledOnly = run(brief, { ...DEFAULT_STAFF_FILTERS, hasLed: true }).map((c) => c.person.name);
-    expect(ledOnly).toEqual(['Ana Expert', 'Flo Busy']);
+  it('leaves out people with no history in the type unless asked to show everyone', () => {
+    expect(run().map((c) => c.person.name)).toEqual(['Ana Expert', 'Flo Busy', 'Bo Newer']);
+    expect(run(brief, everyone).map((c) => c.person.name)).toContain('Gus Nobody');
+    expect(run({ ...brief, type: 'Music' }).map((c) => c.person.name)).toEqual([]);
+  });
+
+  it('keeps someone marked an expert in the type even with no history in it', () => {
+    const d: Data = { ...data, expertise: [{ id: 1, person_id: 7, type: 'Games', note: null }] };
+    const r = candidatesFor(d, brief, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-11-20');
+    expect(r.map((c) => c.person.name)).toContain('Gus Nobody');
+  });
+
+  it('filters to people who led at the venue, or who mentor', () => {
     expect(run(brief, { ...DEFAULT_STAFF_FILTERS, ledHere: true }).map((c) => c.person.name)).toEqual([
       'Ana Expert',
       'Flo Busy',
@@ -217,7 +229,17 @@ describe('candidatesFor', () => {
     const bo = run().find((c) => c.person.name === 'Bo Newer')!;
     expect(bo.ask).toBeNull();
     expect(bo.lastContacted).toBeNull(); // contacted a year and a half ago
-    expect(run({ ...brief, type: 'Dancing' }).find((c) => c.person.name === 'Ana Expert')!.ask).toBeNull(); // another slot
+    expect(run({ ...brief, type: 'Dancing' }, everyone).find((c) => c.person.name === 'Ana Expert')!.ask).toBeNull(); // another type
+  });
+
+  it('matches an ask on whatever is set, and lets what is left open match anything', () => {
+    const ana = (b: Brief) => run(b, everyone).find((c) => c.person.name === 'Ana Expert')!.ask;
+    expect(ana({ venue: null, date: null, type: 'Games' })).toMatchObject({ id: 2 }); // asked about Games, anywhere
+    expect(ana({ venue: 'camp-onas', date: '2026-06-20', type: 'Games' })).toMatchObject({ id: 2 });
+    expect(ana({ venue: 'camp-onas', date: null, type: '' })).toMatchObject({ id: 2 }); // any type, this venue
+    expect(ana({ venue: 'watson', date: null, type: 'Games' })).toBeNull(); // asked for another venue
+    expect(ana({ venue: null, date: '2027-01-05', type: 'Games' })).toBeNull(); // asked for another date
+    expect(ana({ venue: null, date: null, type: 'Dancing' })).toBeNull(); // asked about another type
   });
 
   it('copes with no event yet, and with a type nobody has led', () => {
@@ -225,27 +247,17 @@ describe('candidatesFor', () => {
       data,
       { venue: null, date: null, type: 'Music' },
       DEFAULT_STAFF_WEIGHTS,
-      DEFAULT_STAFF_FILTERS,
+      everyone,
       '2026-11-20'
     );
     expect(none.every((c) => c.total >= 0)).toBe(true);
-    expect(none[0].segments.map((s) => s.key)).toEqual(['experience', 'availability', 'nearness']);
-  });
-
-  it('leaves timing out of the score and the bars when there is no date', () => {
-    const dated = run().find((c) => c.person.name === 'Ana Expert')!;
-    const open = run({ ...brief, date: null }).find((c) => c.person.name === 'Ana Expert')!;
-    expect(dated.segments.map((s) => s.key)).toContain('timing');
-    expect(open.segments.map((s) => s.key)).toEqual(['experience', 'availability', 'nearness']);
-    const w = DEFAULT_STAFF_WEIGHTS;
-    const expected =
-      open.segments.reduce((n, s) => n + s.value * w[s.key], 0) / (w.experience + w.availability + w.nearness);
-    expect(open.total).toBe(Math.round(expected * 100));
+    // No venue and no date: those parts are not scored, so no card shows an empty bar for them.
+    expect(none[0].segments.map((s) => s.key)).toEqual(['experience', 'availability']);
   });
 
   it('copes with a role whose activity or event is missing', () => {
     const odd: Data = { ...data, roles: [...data.roles, role(99, 1, 99, 1), role(98, 1, 1, 99)] };
-    expect(candidatesFor(odd, brief, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-11-20')).toHaveLength(4);
+    expect(candidatesFor(odd, brief, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-11-20')).toHaveLength(3);
   });
 
   it('treats a data set with no outreach at all', () => {
@@ -290,8 +302,7 @@ describe('distance', () => {
   it('says where someone is near, uses distance in the nearness score, and can limit by miles', () => {
     const located: Data = { ...data, locations: [near, far] };
     const miles = milesTo(located.locations, venue);
-    const run2 = (f = DEFAULT_STAFF_FILTERS) =>
-      candidatesFor(located, brief, DEFAULT_STAFF_WEIGHTS, f, '2026-11-20', miles);
+    const run2 = (f = everyone) => candidatesFor(located, brief, DEFAULT_STAFF_WEIGHTS, f, '2026-11-20', miles);
     const ana = run2().find((c) => c.person.name === 'Ana Expert')!;
     expect(ana.place).toBe('Ottsville, PA');
     expect(ana.segments[2].detail).toBe('About 0 miles away (Ottsville), Led here 2 times');
@@ -299,7 +310,7 @@ describe('distance', () => {
     expect(run2().find((c) => c.person.name === 'Bo Newer')!.segments[2].detail).toMatch(
       /About 2\d\d miles away \(Boston\)/
     );
-    const within = run2({ ...DEFAULT_STAFF_FILTERS, maxMiles: 50 }).map((c) => c.person.name);
+    const within = run2({ ...everyone, maxMiles: 50 }).map((c) => c.person.name);
     expect(within).toContain('Ana Expert');
     expect(within).not.toContain('Bo Newer'); // known to live too far away
     expect(within).toContain('Gus Nobody'); // no known location: stays in
@@ -347,27 +358,30 @@ describe('expert marks and a long record', () => {
     expect(exp(marked('Dancing'), 'Bo Newer').expert).toBeNull();
   });
 
-  it('fills the bar after six times leading, and breaks a tie by who has done more', () => {
-    const many: Data = {
+  it('keeps rising with every time led, and breaks a tie by who has done more', () => {
+    const times = (n: number): Data => ({
       ...data,
-      roles: Array.from({ length: 8 }, (_, i) => role(100 + i, 7, 2, (i % 2) + 1)),
-    };
-    const gus = candidatesFor(many, brief, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-11-20').find(
-      (c) => c.person.name === 'Gus Nobody'
-    )!;
-    expect(gus.segments[0].value).toBe(1);
+      roles: Array.from({ length: n }, (_, i) => role(100 + i, 7, 2, (i % 2) + 1)),
+    });
+    const value = (n: number) =>
+      candidatesFor(times(n), brief, DEFAULT_STAFF_WEIGHTS, everyone, '2026-11-20').find(
+        (c) => c.person.name === 'Gus Nobody'
+      )!.segments[0].value;
+    expect(value(10)).toBeGreaterThan(value(6));
+    expect(value(6)).toBeGreaterThan(value(5));
+    expect(value(10)).toBeLessThan(1);
     const tie: Data = {
       ...data,
-      roles: [...many.roles, ...Array.from({ length: 10 }, (_, i) => role(200 + i, 1, 2, (i % 2) + 1))],
+      roles: [...times(8).roles, ...Array.from({ length: 10 }, (_, i) => role(200 + i, 1, 2, (i % 2) + 1))],
     };
     const order = candidatesFor(
       tie,
       brief,
       { experience: 4, availability: 0, nearness: 0, timing: 0 },
-      DEFAULT_STAFF_FILTERS,
+      everyone,
       '2026-11-20'
     ).map((c) => c.person.name);
-    expect(order.indexOf('Ana Expert')).toBeLessThan(order.indexOf('Gus Nobody')); // both full; Ana has more
+    expect(order.indexOf('Ana Expert')).toBeLessThan(order.indexOf('Gus Nobody')); // Ana has done more
   });
 
   it('plans for an event that is not on the calendar yet, from its date and venue', () => {
@@ -380,7 +394,101 @@ describe('expert marks and a long record', () => {
     const ana = r.find((c) => c.person.name === 'Ana Expert')!;
     expect(ana.segments[2].detail).toBe('Led here 2 times');
     expect(ana.segments[3].detail).toBe('Led 2 times near this time of year');
-    expect(ana.ask).toBeNull();
+    expect(ana.ask).toBeNull(); // asked about Games, but for another date
+  });
+});
+
+describe('ranking with any one of venue, date, and type', () => {
+  // Both led Dance, one lots in May, the other less and only in September.
+  const dance: Data = {
+    people: [person(1, 'May Regular'), person(2, 'September Only')],
+    activities: [{ id: 1, name: 'Contra', scope: 'class', type: 'Dance', subtype: null }],
+    events: [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        id: 100 + i,
+        name: `May ${i}`,
+        event_type: 'weekend',
+        year: 2010 + i,
+        start_date: `${2010 + i}-05-15`,
+        site_id: 'camp-onas',
+      })),
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: 200 + i,
+        name: `Sep ${i}`,
+        event_type: 'weekend',
+        year: 2010 + i,
+        start_date: `${2010 + i}-09-15`,
+        site_id: 'camp-onas',
+      })),
+    ],
+    roles: [
+      ...Array.from({ length: 10 }, (_, i) => role(i + 1, 1, 1, 100 + i)),
+      ...Array.from({ length: 5 }, (_, i) => role(20 + i, 2, 1, 200 + i)),
+      role(30, 2, 1, 205, 'assisting'),
+    ],
+    notes: [],
+    activityTypes: ['Dance'],
+  };
+  const rank = (b: Brief) =>
+    candidatesFor(dance, b, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-11-20').map((c) => c.person.name);
+
+  it('ranks who has led a type most often in that season first, for a May date', () => {
+    expect(rank({ venue: null, date: '2027-05-14', type: 'Dance' })).toEqual(['May Regular', 'September Only']);
+  });
+
+  it('works with only a type, only a venue, or only a date', () => {
+    expect(rank({ venue: null, date: null, type: 'Dance' })).toEqual(['May Regular', 'September Only']);
+    expect(rank({ venue: 'camp-onas', date: null, type: '' })).toEqual(['May Regular', 'September Only']);
+    expect(rank({ venue: null, date: '2027-05-14', type: '' })).toEqual(['May Regular', 'September Only']);
+    const only = candidatesFor(
+      dance,
+      { venue: 'camp-onas', date: null, type: '' },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    );
+    expect(only[0].segments.map((s) => s.key)).toEqual(['experience', 'availability', 'nearness']);
+    expect(only[0].segments.find((s) => s.key === 'nearness')!.detail).toBe('Led here 10 times');
+    expect(only[0].segments[0].detail).toBe('Led 10 times, last in 2019'); // no type to name
+    const helper = candidatesFor(
+      { ...dance, roles: [role(40, 2, 1, 200, 'assisting')] },
+      { venue: 'camp-onas', date: null, type: '' },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    ).find((c) => c.person.name === 'September Only')!;
+    expect(helper.segments[0].detail).toBe('Helped, never led');
+    const dateOnly = candidatesFor(
+      dance,
+      { venue: null, date: '2027-05-14', type: '' },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    );
+    expect(dateOnly[0].segments.map((s) => s.key)).toEqual(['experience', 'availability', 'timing']);
+  });
+
+  it('lists everyone, best first, with nothing chosen', () => {
+    expect(rank({ venue: null, date: null, type: '' })).toEqual(['May Regular', 'September Only']);
+  });
+
+  it('does not let a missing part drag the score down', () => {
+    const one = candidatesFor(
+      dance,
+      { venue: null, date: null, type: 'Dance' },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    )[0];
+    const all = candidatesFor(
+      dance,
+      { venue: 'camp-onas', date: '2027-05-14', type: 'Dance' },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    )[0];
+    expect(one.total).toBeGreaterThan(70); // 81 percent experience, a full availability score, nothing blank
+    expect(all.total).toBeGreaterThan(70);
   });
 });
 

@@ -63,9 +63,19 @@ describe('staffing asks', () => {
     expect((await call('outreach', 'POST', ask)).status).toBe(201);
   });
 
-  it('needs a venue and a slot, and leaves other outreach alone', async () => {
-    expect((await call('outreach', 'POST', { ...ask, slot: undefined })).status).toBe(400);
-    expect((await call('outreach', 'POST', { ...ask, venue_id: undefined })).status).toBe(400);
+  it('takes a partial ask, so long as it names a type, a venue, or a date', async () => {
+    const onlyType = { person_id: 1, goal: 'staff_slot', slot: 'Dance' };
+    expect((await call('outreach', 'POST', onlyType)).status).toBe(201);
+    expect((await call('outreach', 'POST', onlyType)).status).toBe(409); // a missing venue still clashes
+    expect((await call('outreach', 'POST', { ...onlyType, venue_id: 'camp-onas' })).status).toBe(201);
+    expect((await call('outreach', 'POST', { person_id: 1, goal: 'staff_slot', venue_id: 'watson' })).status).toBe(201);
+    expect((await call('outreach', 'POST', { person_id: 1, goal: 'staff_slot', plan_date: '2027-05-14' })).status).toBe(
+      201
+    );
+    expect((await call('outreach', 'POST', { person_id: 2, goal: 'staff_slot' })).status).toBe(400);
+  });
+
+  it('leaves other outreach alone', async () => {
     const plain = { person_id: 1, goal: 'invite_back', status: 'contacted' };
     expect((await call('outreach', 'POST', plain)).status).toBe(201);
     expect((await call('outreach', 'POST', plain)).status).toBe(201); // many invitations are fine
