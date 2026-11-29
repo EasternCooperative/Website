@@ -102,6 +102,8 @@ let marblesFail = false;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T12:00:00Z') });
   window.localStorage.clear();
+  vi.restoreAllMocks(); // a test above blocks storage
+  window.localStorage.setItem('engagement-journey-view', 'bars'); // the funnel is the default; most tests are about the bars
   queries = [];
   writes = [];
   person = rowOf();
@@ -432,6 +434,14 @@ describe('the marble funnel', () => {
     await click(buttonWithText(c, 'Bars'));
     expect(c.querySelector('[data-testid="marbles"]')).toBeNull();
     expect(c.querySelector('section[aria-label="Funnel"]')).not.toBeNull();
+  });
+
+  it('opens on the funnel when nothing has been chosen yet', async () => {
+    window.localStorage.clear();
+    const c = await open();
+    await settle();
+    expect(c.querySelector('[data-testid="marbles"]')).not.toBeNull();
+    expect(c.querySelector('section[aria-label="Funnel"]')).toBeNull();
   });
 
   it('remembers whether you chose the bars or the funnel', async () => {
