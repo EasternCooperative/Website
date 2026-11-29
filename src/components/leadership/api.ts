@@ -191,3 +191,20 @@ export const createVenue = (v: { name: string; address: string }) => send<{ id: 
 export const markExpert = (person_id: number, type: string) =>
   send<{ id: number }>('POST', '/expertise', { person_id, type });
 export const unmarkExpert = (id: number) => send<{ ok: true }>('DELETE', `/expertise/${id}`);
+
+export interface OfferInput {
+  event_id: number;
+  person_id: number | null;
+  leader_name: string;
+  title: string;
+  genre: string | null;
+  length: string | null;
+  status: 'offered' | 'confirmed' | 'withdrawn';
+  source_ref?: string | null;
+}
+export const saveOffer = (id: number, o: OfferInput) => send<{ ok: true }>('PUT', `/offer/${id}`, o);
+export const deleteOffer = (id: number) => send<{ ok: true }>('DELETE', `/offer/${id}`);
+export const createGenreChoice = (genre: string, type: string) =>
+  send<{ id: number }>('POST', '/genre_map', { genre, type });
+export const saveGenreChoice = (id: number, genre: string, type: string) =>
+  send<{ ok: true }>('PUT', `/genre_map/${id}`, { genre, type });

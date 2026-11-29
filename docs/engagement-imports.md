@@ -55,6 +55,27 @@ the files that hold names, emails, or amounts.
 - **Duplicates:** admins use the Duplicates tab. A merge moves a person's history to the record kept, keeps the
   other name as an alias so imports still match, and writes an append-only `person_merge` row (counts only).
 
+## Offers from the call for leaders
+
+Leaders say what they would lead on a call-for-leaders form. Those offers are stored apart from `role` (who
+actually led), so the leading history stays true, and they feed the coverage panel on the staffing tab.
+
+1. **Pull the form once** (about its entry count plus 50 requests, through the shared budget):
+   `node scripts/engagement/pull-form-raw.mjs --form <number>`. It caches every entry, and every miss, in
+   `~/Documents/ECRS/engagement-export/cognito/form-<number>-raw.json`. A rerun asks nothing it already knows.
+2. **Build the SQL** from the cache, with no API calls:
+   `node scripts/engagement/build-offers.mjs --form <number> --event-id <event id> --people db-people.json`.
+   Leaders are matched to people by email, then by name. Anyone it cannot match is still imported, with no
+   person, and listed in `offers-<number>-review.csv`: fill in `match:<person id>` or `skip` in the `decision`
+   column and rerun with `--decisions`.
+3. **Rehearse** on a local copy of production, twice (the SQL is rerunnable: each offer carries a source marker,
+   so a second run adds nothing), then back up, ask, apply.
+4. **Choose types for genres** in the app. The coverage panel guesses a type for each genre on the form, marks
+   the guesses, and remembers any choice you make, so the next call starts from it.
+
+Migration `0016_offers.sql` adds the `offer` and `genre_map` tables. Nothing is applied to production without
+a backup, a bookmark, and a yes.
+
 ## Cognito API budget
 
 The Cognito plan includes 10,000 API requests a month and bills $20 per 100,000 beyond that. The API has no

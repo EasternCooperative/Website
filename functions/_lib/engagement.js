@@ -368,6 +368,11 @@ export async function erasePerson(db, personId, actor) {
       personId
     ),
     run(`UPDATE role SET how_it_went = NULL, updated_at = ${now}, updated_by = ? WHERE person_id = ?`, actor, personId),
+    run(
+      `UPDATE offer SET leader_name = 'Removed person', updated_at = ${now}, updated_by = ? WHERE person_id = ?`,
+      actor,
+      personId
+    ),
     run(`UPDATE outreach SET note = NULL, updated_at = ${now}, updated_by = ? WHERE person_id = ?`, actor, personId),
     run(`UPDATE volunteer SET note = NULL, updated_at = ${now}, updated_by = ? WHERE person_id = ?`, actor, personId),
     run(`UPDATE service SET note = NULL, updated_at = ${now}, updated_by = ? WHERE person_id = ?`, actor, personId),
@@ -396,7 +401,17 @@ const normName = (s) =>
     .trim();
 
 // Tables whose rows simply move to the surviving person.
-const MOVES = ['registration', 'donation', 'membership', 'volunteer', 'service', 'outreach', 'journey_note', 'role'];
+const MOVES = [
+  'registration',
+  'donation',
+  'membership',
+  'volunteer',
+  'service',
+  'outreach',
+  'journey_note',
+  'role',
+  'offer',
+];
 // When both records have a status, the stronger one survives.
 const STATUS_ORDER = ['active', 'hiatus', 'inactive'];
 

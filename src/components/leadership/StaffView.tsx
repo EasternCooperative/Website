@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { createOutreach, createVenue, deleteOutreach, markExpert, saveOutreach, unmarkExpert } from './api';
+import CoverageView from './CoverageView';
 import { ErrorNote, inputCls, linkBtn, secondaryBtn, useAction } from './forms';
 import { PersonTags } from './marks';
 import { SEGMENT_NAMES, type Data, type Outreach, type View } from './model';
@@ -30,6 +31,9 @@ export function briefFromQuery(query: string): Brief {
     venue: q.get('venue') || null,
     date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date') : null,
     type: q.get('type') ?? '',
+    ...(Number.isInteger(Number(q.get('event'))) && Number(q.get('event')) > 0
+      ? { event: Number(q.get('event')) }
+      : {}),
   };
 }
 export function briefToQuery(b: Brief): string {
@@ -37,6 +41,7 @@ export function briefToQuery(b: Brief): string {
   if (b.venue) q.set('venue', b.venue);
   if (b.date) q.set('date', b.date);
   if (b.type) q.set('type', b.type);
+  if (b.event) q.set('event', String(b.event));
   return q.toString();
 }
 
@@ -224,6 +229,16 @@ export default function StaffView({
   };
   // Any one of venue, date, and type is enough to search. With none, there is nothing to rank by.
   const chosen = b.venue !== null || b.date !== null || b.type !== '';
+  const coverage = (
+    <CoverageView
+      data={data}
+      eventId={b.event ?? null}
+      onEvent={(id) => set({ event: id })}
+      onFind={(type, event) => set({ type, venue: event.site_id ?? b.venue, date: event.start_date ?? b.date })}
+      onChanged={onChanged}
+      goTo={goTo}
+    />
+  );
   const slot = slotLabel(b) || null;
   const venue = venues.find((v) => v.id === b.venue && v.lat !== null) as { lat: number; lng: number } | undefined;
   const miles = useMemo(() => milesTo(data.locations, venue), [data.locations, venue]);
@@ -297,6 +312,8 @@ export default function StaffView({
         Pick any of a type, a venue, and a date, in any combination. People are ranked by what their records show, and
         each score says why. Shortlist, ask, and track the answers here.
       </p>
+
+      {coverage}
 
       <div className="mb-5 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-gray-700">
         <label className="block">

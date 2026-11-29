@@ -9,6 +9,8 @@ export interface Brief {
   venue: string | null;
   date: string | null;
   type: string;
+  /** The event whose coverage is on show. It only chooses what to look at: it never changes the ranking. */
+  event?: number | null;
 }
 export const EMPTY_BRIEF: Brief = {
   venue: null,
