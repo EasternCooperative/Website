@@ -114,6 +114,9 @@ const near = (a: string, b: string): boolean => {
 };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
+/** A missing part of an ask compared as empty, so an ask with no venue matches a search with none. */
+export const text = (v: string | null | undefined): string => v ?? '';
+
 export const slotLabel = (b: Brief): string => b.type;
 
 /** Activities count for half of what a class does, whether someone led or helped. */
@@ -161,15 +164,15 @@ export function candidatesFor(
     const mine = outreach.filter((o) => o.goal === 'staff_slot' && o.person_id === person.id);
     // A no belongs to the event it was given for: the same type, venue, and date as this search.
     const sameEvent = (o: Outreach) =>
-      (o.slot ?? '') === brief.type && (o.venue_id ?? null) === brief.venue && (o.plan_date ?? null) === brief.date;
+      text(o.slot) === brief.type && text(o.venue_id) === text(brief.venue) && text(o.plan_date) === text(brief.date);
     const related = (o: Outreach) =>
-      (!hasType || (o.slot ?? '') === brief.type) &&
+      (!hasType || text(o.slot) === brief.type) &&
       (!hasVenue || o.venue_id === brief.venue) &&
-      (!hasDate || (o.plan_date ?? null) === brief.date);
+      (!hasDate || text(o.plan_date) === brief.date);
     const declinedHere = mine.find((o) => o.status === 'declined' && sameEvent(o)) ?? null;
     // Said no to something else (another venue or date) says nothing about this one.
     const declinedElsewhere = mine.filter(
-      (o) => o.status === 'declined' && (!hasType || (o.slot ?? '') === brief.type) && !sameEvent(o)
+      (o) => o.status === 'declined' && (!hasType || text(o.slot) === brief.type) && !sameEvent(o)
     );
     const ask = declinedHere ?? mine.find((o) => o.status !== 'declined' && related(o)) ?? null;
     const unavailable =

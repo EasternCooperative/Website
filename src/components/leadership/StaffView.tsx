@@ -12,6 +12,7 @@ import {
   candidatesFor,
   milesTo,
   slotLabel,
+  text,
   type Brief,
   type Candidate,
   type HistoryItem,
@@ -352,9 +353,9 @@ export default function StaffView({
   // Said no: kept as a declined ask, so the answer is on record and the person drops out of the list.
   const saidNo = (c: Candidate) =>
     c.ask &&
-    (c.ask.venue_id ?? null) === b.venue &&
-    (c.ask.plan_date ?? null) === b.date &&
-    (c.ask.slot ?? '') === b.type
+    text(c.ask.venue_id) === text(b.venue) &&
+    text(c.ask.plan_date) === text(b.date) &&
+    text(c.ask.slot) === b.type
       ? move(c.ask, 'declined')
       : act.run(() =>
           createOutreach({
@@ -575,7 +576,14 @@ export default function StaffView({
                         title={`${SEGMENT_NAMES[k]}: ${SEGMENT_HINT[k]}`}
                         className="block h-full border-r border-(--aw-color-bg-page) last:border-r-0"
                         style={{
-                          width: `${(weights[k] / (used.reduce((n, u) => n + weights[u], 0) || 1)) * 100}%`,
+                          width: `${
+                            (weights[k] /
+                              Math.max(
+                                used.reduce((n, u) => n + weights[u], 0),
+                                1
+                              )) *
+                            100
+                          }%`,
                           opacity: 1 - i * 0.2,
                           background: 'var(--aw-color-primary-strong)',
                         }}

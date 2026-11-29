@@ -231,6 +231,31 @@ describe('Staff an event', () => {
     expect(names(e)).toContain('Ana Expert'); // a type alone says nothing about which event
   });
 
+  it('names what someone is unavailable until, and lets them back in', async () => {
+    const snooze = (id: number, person_id: number, snooze_until: string | null) => ({
+      id,
+      person_id,
+      goal: 'invite_lead',
+      status: 'snoozed',
+      contacted_on: null,
+      snooze_until,
+      note: null,
+    });
+    current.outreach = [snooze(20, 1, '2027-03-01'), snooze(21, 2, null)];
+    const c = await open('#/staff?venue=camp-onas&type=Games');
+    await click(buttonWithText(c, /^Include unavailable people/));
+    expect(c.textContent).toContain('Unavailable until 2027-03-01');
+    await click(buttonWithText(c, 'Back in play'));
+    expect(writes.at(-1)).toMatchObject({ path: '/outreach/20', method: 'DELETE' });
+    await cleanup();
+    current.outreach = [snooze(21, 2, null)];
+    const d = await open('#/staff?venue=camp-onas&type=Games');
+    await click(buttonWithText(d, /^Include unavailable people/));
+    await click(buttonWithText(d, /^Include people new to/));
+    expect(d.textContent).toContain('Unavailable');
+    expect(d.textContent).not.toContain('Unavailable until 2027');
+  });
+
   it('focuses the field from a start tile', async () => {
     const c = await open('');
     await click(buttonWithText(c, /^Venue/));
@@ -273,6 +298,10 @@ describe('Staff an event', () => {
     const f = await open('#/staff?venue=camp-onas&type=Games&date=2026-12-20');
     expect(names(f)).toContain('Ana Expert');
     expect(f.textContent).not.toContain('Said no for');
+    await cleanup();
+    current.outreach = [ask(16, { status: 'declined', venue_id: null, plan_date: '2027-01-01' })];
+    const g = await open('#/staff?venue=camp-onas&type=Games');
+    expect(g.textContent).toContain('Said no for 2027-01-01, Games');
   });
 
   it('hides those who said no or are unavailable until asked, and says so', async () => {
