@@ -10,6 +10,7 @@ import { norm, tidy } from './leadership-history.mjs';
  */
 export const STAFF_ACTIVITIES = [
   { name: 'Registrar', type: 'Registration', match: /\bregistrar\b|\bregistration\b/i },
+  { name: 'Evening Sing Coordinator', type: 'Program', match: /evening sing/i },
   { name: 'Evening Program Coordinator', type: 'Program', match: /evening program/i },
   { name: 'Programs for All Coordinator', type: 'Program', match: /programs?\s+for\s+all/i },
   { name: 'Weekend Coordinator', type: 'Coordination', match: /weekend\s+coordinator/i },

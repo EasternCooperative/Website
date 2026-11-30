@@ -35,6 +35,17 @@ describe('normalizeStaffRole', () => {
     });
     expect(normalizeStaffRole('Snacks Coordinator')?.assisting).toBe(false);
   });
+  it('tells the evening sing apart from the evening program, and reads an assistant to either', () => {
+    expect(normalizeStaffRole('Evening Sing Coordinator')?.activity.name).toBe('Evening Sing Coordinator');
+    expect(normalizeStaffRole('Assistant Evening Sing Coordinator')).toMatchObject({
+      activity: { name: 'Evening Sing Coordinator' },
+      assisting: true,
+    });
+    expect(normalizeStaffRole('Assistant Evening Program Coordinator')).toMatchObject({
+      activity: { name: 'Evening Program Coordinator' },
+      assisting: true,
+    });
+  });
   it('does not treat a co-coordinator as an assistant', () => {
     expect(normalizeStaffRole('Program for All Co-Coordinator')?.assisting).toBe(false);
   });

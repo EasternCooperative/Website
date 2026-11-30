@@ -17,6 +17,9 @@
 //   staff-roles.csv    event, role, person, as, source   every role this would add. Read only.
 //   staff-unknown.csv  event, person, role   a role this does not know. Add it to
 //                      STAFF_ACTIVITIES in scripts/lib/event-staff.mjs, or leave it out.
+//   staff-evidence.json  optional. Roles found outside the site (flyers, information letters,
+//                      emails): [{ event, role, name, source }]. They are merged with what the
+//                      event pages say, so two coordinators from different sources are partners.
 // The history-name-overrides.json in <export-dir> is honored.
 //
 // --sql writes SQL that is safe to re-run (every insert checks first). It refuses to run while
@@ -91,6 +94,10 @@ const existingEvents = new Set(
 );
 db.close();
 
+const evidence = readJson('staff-evidence.json', []).filter((e) => e.load !== false);
+const evidenceBy = new Map();
+for (const e of evidence) evidenceBy.set(e.event, [...(evidenceBy.get(e.event) ?? []), e]);
+
 const leaders = records('leaders');
 const staffRecords = records('staff');
 const defaultRole = new Map(staffRecords.map((s) => [s.id, s.role]));
@@ -114,8 +121,12 @@ for (const file of readdirSync(path.join(DATA, 'events'))
   const start = String(front.date).slice(0, 10);
   if (start > today) continue; // has not happened yet
   const fromList = Array.isArray(front.staff) && front.staff.length > 0;
-  const entries = fromList ? front.staff : proseEntries(text);
+  const siteEntries = fromList ? front.staff : proseEntries(text);
+  const extra = (evidenceBy.get(slug) ?? []).map(({ name, role }) => ({ name, role }));
+  const entries = [...siteEntries, ...extra];
   if (!entries.length) continue;
+  const key = (r) => `${norm(r.person.name)}|${r.activity.name}`;
+  const siteKeys = new Set(staffRoles(siteEntries, resolve, (id) => defaultRole.get(id)).roles.map(key));
   const found = staffRoles(entries, resolve, (id) => defaultRole.get(id));
   for (const u of found.unknown) unknown.push({ event: slug, ...u });
   if (!found.roles.length) continue;
@@ -132,7 +143,7 @@ for (const file of readdirSync(path.join(DATA, 'events'))
       person: r.person,
       activity: r.activity,
       leadership_type: r.leadership_type,
-      source: fromList ? 'staff list' : 'event text',
+      source: siteKeys.has(key(r)) ? (fromList ? 'staff list' : 'event text') : 'archive',
     });
   }
 }
