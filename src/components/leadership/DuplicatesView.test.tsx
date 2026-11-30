@@ -74,6 +74,14 @@ describe('Duplicates view', () => {
     expect(c.container.textContent).toContain('No likely duplicates');
   });
 
+  it('dismisses a pair as not a duplicate and refreshes the list', async () => {
+    const c = await open();
+    await click(buttonWithText(c.container, 'Not a duplicate'));
+    await settle();
+    expect(calls).toContain('POST /duplicates/1/2');
+    expect(c.container.textContent).toContain('No likely duplicates');
+  });
+
   it('can be cancelled, and can keep the other record', async () => {
     const c = await open();
     await click(buttonWithText(c.container, 'Keep Debbie Dunn'));
