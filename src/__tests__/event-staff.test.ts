@@ -46,6 +46,12 @@ describe('normalizeStaffRole', () => {
       assisting: true,
     });
   });
+  it('knows the late night coordinator, ahead of programs for all', () => {
+    expect(normalizeStaffRole('Late Night Coordinator')?.activity.name).toBe('Late Night Coordinator');
+    expect(normalizeStaffRole('Late Night Program for All Coordinator')?.activity.name).toBe('Late Night Coordinator');
+    expect(normalizeStaffRole('Programs for All Co-Coordinator')?.activity.name).toBe('Programs for All Coordinator');
+  });
+
   it('does not treat a co-coordinator as an assistant', () => {
     expect(normalizeStaffRole('Program for All Co-Coordinator')?.assisting).toBe(false);
   });

@@ -12,6 +12,7 @@ export const STAFF_ACTIVITIES = [
   { name: 'Registrar', type: 'Registration', match: /\bregistrar\b|\bregistration\b/i },
   { name: 'Evening Sing Coordinator', type: 'Program', match: /evening sing/i },
   { name: 'Evening Program Coordinator', type: 'Program', match: /evening program/i },
+  { name: 'Late Night Coordinator', type: 'Program', match: /late[\s-]?night/i },
   { name: 'Programs for All Coordinator', type: 'Program', match: /programs?\s+for\s+all/i },
   { name: 'Weekend Coordinator', type: 'Coordination', match: /weekend\s+coordinator/i },
   { name: 'Staff Coordinator', type: 'Coordination', match: /staff\s+coordinator/i },
