@@ -132,7 +132,7 @@ export default function LeadershipApp() {
         <>
           <div className="mb-3 flex flex-wrap items-end gap-x-2 border-b border-gray-200 dark:border-gray-700">
             <nav aria-label="Sections" className="flex min-w-0 flex-1 flex-wrap items-end gap-x-1">
-              <div className="flex gap-1 overflow-x-auto whitespace-nowrap">
+              <div className="flex gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap">
                 {WORK_VIEWS.map((v) => (
                   <button
                     key={v.id}
