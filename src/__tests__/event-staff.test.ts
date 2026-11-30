@@ -52,6 +52,11 @@ describe('normalizeStaffRole', () => {
     expect(normalizeStaffRole('Programs for All Co-Coordinator')?.activity.name).toBe('Programs for All Coordinator');
   });
 
+  it('knows the live music coordinator and the secretary', () => {
+    expect(normalizeStaffRole('Live Music Coordinator')?.activity.name).toBe('Live Music Coordinator');
+    expect(normalizeStaffRole('Secretary')).toMatchObject({ activity: { name: 'Secretary' }, assisting: false });
+  });
+
   it('does not treat a co-coordinator as an assistant', () => {
     expect(normalizeStaffRole('Program for All Co-Coordinator')?.assisting).toBe(false);
   });

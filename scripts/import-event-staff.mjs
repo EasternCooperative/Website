@@ -232,11 +232,15 @@ if (sqlOut && (problems.length || needStatus.length || unknown.length)) {
   }
   for (const r of roles) {
     out.push(
-      `INSERT OR IGNORE INTO role (person_id, activity_id, event_id, leadership_type, source) VALUES (` +
+      `INSERT INTO role (person_id, activity_id, event_id, leadership_type, source) VALUES (` +
         `(SELECT id FROM person WHERE name = ${sql(r.person.name)} AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
         `(SELECT id FROM activity WHERE name = ${sql(r.activity.name)} AND scope = 'staff' AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
         `(SELECT id FROM event WHERE site_event_id = ${sql(r.event)} AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
-        `${sql(r.leadership_type)}, 'event_import');`
+        `${sql(r.leadership_type)}, 'event_import') ` +
+        // A role this importer made before is corrected when the evidence changes; a role made by hand is left alone.
+        `ON CONFLICT (person_id, activity_id, event_id) WHERE deleted_at IS NULL DO UPDATE SET ` +
+        `leadership_type = excluded.leadership_type, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ` +
+        `WHERE role.source = 'event_import' AND role.leadership_type != excluded.leadership_type;`
     );
   }
   writeFileSync(sqlOut, out.join('\n') + '\n');
