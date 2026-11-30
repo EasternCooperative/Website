@@ -20,7 +20,7 @@ export const STAFF_ACTIVITIES = [
 ];
 
 /** An assistant to a role: "Assistant Business Manager", "Snacks Assistant", "Assistant Registrar". */
-const ASSISTANT = /^(?:assistant|asst\.?)\s+|\s+(?:assistant|asst\.?)$/i;
+const ASSISTANT = /^(?:(?:assistant|asst\.?)\s+.*|.*\s+(?:assistant|asst\.?))$/i;
 
 /**
  * Turns a raw role into a staff activity, and whether the person assisted. Returns null for a
