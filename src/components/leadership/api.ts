@@ -169,6 +169,8 @@ export interface MergePreview {
   counts: Record<string, number>;
 }
 export const listDuplicates = () => request<{ pairs: DuplicatePair[] }>('/duplicates');
+export const dismissDuplicate = (idA: number, idB: number) =>
+  send<{ ok: true }>('POST', `/duplicates/${idA}/${idB}`, {});
 export const previewMerge = (fromId: number, intoId: number) => request<MergePreview>(`/merge/${fromId}/${intoId}`);
 export const mergePeople = (fromId: number, intoId: number) =>
   send<{ into: number }>('POST', `/merge/${fromId}/${intoId}`, { confirm: fromId });

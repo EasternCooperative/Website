@@ -19,6 +19,7 @@
 //   DELETE journey/<personId>              clear their plan
 //   POST   erase/<personId>                { confirm: <personId> } clear a person's identity (admins only)
 //   GET    duplicates                      people who may be one person (admins only)
+//   POST   duplicates/<idA>/<idB>          mark two people as not duplicates (admins only)
 //   GET    merge/<fromId>/<intoId>         what a merge would move, as counts (admins only)
 //   POST   merge/<fromId>/<intoId>         { confirm: <fromId> } fold the first into the second (admins only)
 //   POST   venue                           { name, address } add a venue; its location is looked up from the address
@@ -34,6 +35,7 @@ import { authenticate, json, sameOriginWrite } from '../../../_lib/access.js';
 import {
   erasePerson,
   listEngagement,
+  dismissDuplicate,
   mergePeople,
   mergePreview,
   possibleDuplicates,
@@ -160,6 +162,13 @@ export const onRequest = async ({ request, env, params }) => {
     if (first === 'duplicates' || first === 'merge') {
       if (!user.is_admin) return json(403, { error: 'Only admins can merge people.' });
       if (method === 'GET' && first === 'duplicates') return json(200, { pairs: await possibleDuplicates(env.DB) });
+      if (method === 'POST' && first === 'duplicates') {
+        const [idA, idB] = [Number(second), Number(third)];
+        if (!Number.isInteger(idA) || !Number.isInteger(idB)) return json(404, { error: 'not found' });
+        return (await dismissDuplicate(env.DB, idA, idB, auth.email))
+          ? json(200, { ok: true })
+          : json(404, { error: 'not found' });
+      }
       const [fromId, intoId] = [Number(second), Number(third)];
       if (!Number.isInteger(fromId) || !Number.isInteger(intoId)) return json(404, { error: 'not found' });
       if (method === 'GET') {

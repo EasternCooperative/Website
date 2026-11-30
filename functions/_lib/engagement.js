@@ -621,8 +621,31 @@ export async function possibleDuplicates(db, limit = 50) {
       }
   }
   const name = new Map(people.map((p) => [p.id, p.name]));
+  const dismissed = new Set(
+    (await db.prepare('SELECT person_a, person_b FROM not_duplicate').all()).results.map(
+      (r) => `${r.person_a}:${r.person_b}`
+    )
+  );
   return [...pairs.values()]
+    .filter((p) => !dismissed.has(`${p.a}:${p.b}`))
     .sort((p, q) => q.reasons.length - p.reasons.length || p.a - q.a)
     .slice(0, limit)
     .map((p) => ({ a: { id: p.a, name: name.get(p.a) }, b: { id: p.b, name: name.get(p.b) }, reasons: p.reasons }));
+}
+
+/** Remember that two people are not one person, so they stop appearing as possible duplicates. */
+export async function dismissDuplicate(db, idA, idB, actor) {
+  const [a, b] = idA < idB ? [idA, idB] : [idB, idA];
+  if (a === b) return false;
+  const live = await db
+    .prepare('SELECT id FROM person WHERE id IN (?, ?) AND deleted_at IS NULL AND erased_at IS NULL')
+    .bind(a, b)
+    .all();
+  if (live.results.length !== 2) return false;
+  await db
+    .prepare('INSERT OR IGNORE INTO not_duplicate (person_a, person_b, created_by) VALUES (?, ?, ?)')
+    .bind(a, b, actor)
+    .run();
+  await audit(db, actor, 'person.not_duplicate', `${a}:${b}`);
+  return true;
 }
