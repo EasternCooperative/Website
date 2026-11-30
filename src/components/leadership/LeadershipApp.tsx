@@ -111,19 +111,15 @@ export default function LeadershipApp() {
     );
 
   return (
-    <section className="engagement-app py-10 px-4 max-w-[96rem] mx-auto">
-      <h1 className="font-heading text-heading text-3xl font-bold mb-1">Engagement</h1>
-      <p className="text-muted mb-6 max-w-prose">
-        Who has come, given, led, and served, and who to ask next. The tabs on the left answer questions. Records, on
-        the right, is where people, events, and activities are added and who led what is entered. Private to the board
-        and leadership team.
-        {data?.me && (
-          <span className="mt-1 block text-xs">
-            Signed in as {data.me}
-            {data.level && `, ${LEVEL_LABELS[data.level]} access${data.isAdmin ? ', admin' : ''}`}
-          </span>
-        )}
-      </p>
+    <section className="engagement-app py-3 px-4 max-w-[96rem] mx-auto">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
+        <h1 className="font-heading text-heading text-xl font-bold">Engagement</h1>
+        <p className="text-muted text-xs">
+          {data?.me
+            ? `Signed in as ${data.me}${data.level ? `, ${LEVEL_LABELS[data.level]} access${data.isAdmin ? ', admin' : ''}` : ''}`
+            : 'Private to the board and leadership team.'}
+        </p>
+      </div>
 
       {error && !data && (
         <p role="alert" className="rounded bg-red-50 dark:bg-red-900/30 text-red-800 dark:text-red-200 p-3">
@@ -134,7 +130,7 @@ export default function LeadershipApp() {
 
       {data && (
         <>
-          <div className="mb-5 flex flex-wrap items-end gap-x-2 border-b border-gray-200 dark:border-gray-700">
+          <div className="mb-3 flex flex-wrap items-end gap-x-2 border-b border-gray-200 dark:border-gray-700">
             <nav aria-label="Sections" className="flex min-w-0 flex-1 flex-wrap items-end gap-x-1">
               <div className="flex gap-1 overflow-x-auto whitespace-nowrap">
                 {WORK_VIEWS.map((v) => (

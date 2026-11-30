@@ -32,7 +32,7 @@ export default function Funnel({
 }) {
   const top = Math.max(funnel.attendee, funnel.serving_now, 1);
   return (
-    <section aria-label="Funnel" className="mb-5 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+    <section aria-label="Funnel" className="mb-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-heading text-heading text-lg">How far people get</h2>
         <label className="flex items-center gap-2 text-sm text-muted">
@@ -97,9 +97,7 @@ export default function Funnel({
         })}
       </ul>
       <p className="mt-3 text-xs text-muted">
-        {funnel.supporter - funnel.attendee} more are supporters only: members or donors who have not come to an event.
-        Each bar counts everyone at that step or further. Volunteering has only been recorded recently, so most leaders
-        reach their step without it. Click a step to jump to its column.
+        {funnel.supporter - funnel.attendee} more are supporters only. Each bar counts everyone at that step or further.
       </p>
     </section>
   );

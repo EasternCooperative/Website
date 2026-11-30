@@ -147,8 +147,7 @@ export default function ListsView({
             ))}
           </div>
           <p className="mb-3 text-sm text-muted">
-            {list.blurb} People who were contacted in the last six months, are snoozed, or asked not to be contacted are
-            left out.
+            {list.blurb} Recently contacted, snoozed, and opted-out people are left out.
           </p>
 
           {forEvent && (
