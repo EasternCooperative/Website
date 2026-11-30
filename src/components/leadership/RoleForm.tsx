@@ -4,28 +4,31 @@ import { ErrorNote, Field, Segmented, inputCls, linkBtn, primaryBtn, useAction }
 import { RoleMark } from './marks';
 import {
   LEADERSHIP_TYPES,
-  ROLE_LABELS,
   eventTitle,
+  roleLabel,
   groupActivities,
   sortedEvents,
   type Activity,
   type Data,
   type LeadershipType,
   type Role,
+  type Scope,
   type View,
 } from './model';
 
 /** "Games Class (class)", "Tag (Active)", "Cards (class, Paper)": kind and subtype in one note. */
 export const activityLabel = (a: Activity) => {
-  const notes = [a.scope === 'class' ? 'class' : null, a.subtype].filter(Boolean);
+  const notes = [a.scope === 'class' ? 'class' : a.scope === 'staff' ? 'staff' : null, a.subtype].filter(Boolean);
   return notes.length ? `${a.name} (${notes.join(', ')})` : a.name;
 };
 
-export const ROLE_OPTIONS = LEADERSHIP_TYPES.map((t) => ({
-  value: t,
-  label: ROLE_LABELS[t],
-  icon: <RoleMark type={t} />,
-}));
+export const roleOptions = (scope?: Scope) =>
+  LEADERSHIP_TYPES.map((t) => ({
+    value: t,
+    label: roleLabel(t, scope),
+    icon: <RoleMark type={t} />,
+  }));
+export const ROLE_OPTIONS = roleOptions();
 
 /** Activities grouped by type, for a select. */
 export function ActivityOptions({ activities }: { activities: Activity[] }) {
@@ -139,7 +142,7 @@ export default function RoleForm({ data, personId, role, onChanged, onDone, goTo
         name={`role-type-${role?.id ?? 'new'}`}
         legend="Role"
         value={type}
-        options={ROLE_OPTIONS}
+        options={roleOptions(data.activities.find((a) => String(a.id) === activityId)?.scope)}
         onChange={setType}
       />
       <Field label="Mentor or liaison for this one (optional)">

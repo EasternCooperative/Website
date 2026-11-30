@@ -42,8 +42,10 @@ const rowOf = (over: Partial<JourneyRow> = {}): JourneyRow => ({
   first_activity_year: null,
   first_class_year: null,
   first_service_year: null,
+  first_staff_year: null,
   activities_led: 0,
   classes_led: 0,
+  staff_led: 0,
   volunteer_count: 0,
   events_registered: 3,
   service_terms: 0,
@@ -66,12 +68,14 @@ const board = (over: Partial<JourneyBoard['columns']> = {}): JourneyBoard => ({
     activity: 1,
     class: 1,
     serving_now: 1,
+    staff: 0,
     served_ever: 2,
     attendee_new: 1,
     volunteer_new: 0,
     activity_new: 0,
     class_new: 0,
     serving_new: 0,
+    staff_new: 0,
   },
   year: null,
   thisYear: 2026,
@@ -81,6 +85,7 @@ const board = (over: Partial<JourneyBoard['columns']> = {}): JourneyBoard => ({
     volunteer: emptyCol,
     activity: emptyCol,
     class: emptyCol,
+    staff: emptyCol,
     serving: emptyCol,
     ...over,
   },
@@ -205,6 +210,23 @@ describe('the Journey view', () => {
     await settle();
     expect(queries.at(-1)).toContain('stage=attendee&offset=1');
     expect(c.textContent).toContain('Person Z');
+  });
+
+  it('shows event staff as a lane and a bar of their own', async () => {
+    current = board({
+      staff: {
+        people: [rowOf({ person_id: 7, name: 'Person S', stage: 'volunteer', staff_led: 2 })],
+        total: 1,
+        limit: 12,
+        offset: 0,
+      },
+    });
+    current.funnel.staff = 1;
+    const c = await open();
+    const text = c.textContent ?? '';
+    expect(text).toContain('Person S');
+    expect(text).toContain('Event staff');
+    expect(text).toContain('Staffed 2 roles');
   });
 
   it('refetches when a filter, the search, or the year changes', async () => {

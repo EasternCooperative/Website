@@ -51,9 +51,11 @@ const COLUMN_SIZE = 12;
 
 const page = async (db, stage, params, actor, limit, offset) => {
   const { where, bind } = filters(params, actor);
-  const lane = stage === 'serving' ? 'x.serving_now > 0' : 'x.stage = ?';
+  // Serving and staff are lanes beside the stages: anyone who qualifies, whatever their stage.
+  const LANES = { serving: 'x.serving_now > 0', staff: 'x.staff_led > 0' };
+  const lane = LANES[stage] ?? 'x.stage = ?';
   const all = [lane, ...where].join(' AND ');
-  const binds = stage === 'serving' ? bind : [stage, ...bind];
+  const binds = stage in LANES ? bind : [stage, ...bind];
   const rows = await db
     .prepare(`SELECT x.* FROM (${BASE}) x WHERE ${all} ${ORDER} LIMIT ? OFFSET ?`)
     .bind(...binds, limit, offset)
@@ -68,14 +70,14 @@ const page = async (db, stage, params, actor, limit, offset) => {
 /**
  * Everyone on the board as a compact row, for the marble funnel. The columns are paged, so
  * they cannot feed a picture of the whole membership. Same filters as the board. People with
- * no stage and no service are left out, as they are from every column.
+ * no stage, no service, and no staff role are left out, as they are from every column.
  */
 export async function journeyMarbles(db, params, actor) {
   const { where, bind } = filters(params, actor);
-  const all = ['(x.stage IS NOT NULL OR x.serving_now > 0)', ...where].join(' AND ');
+  const all = ['(x.stage IS NOT NULL OR x.serving_now > 0 OR x.staff_led > 0)', ...where].join(' AND ');
   const rows = await db
     .prepare(
-      `SELECT x.person_id, x.name, x.stage, x.serving_now, x.on_board_now, x.last_active_year, x.do_not_contact
+      `SELECT x.person_id, x.name, x.stage, x.serving_now, x.staff_led, x.on_board_now, x.last_active_year, x.do_not_contact
        FROM (${BASE}) x WHERE ${all} ORDER BY x.person_id`
     )
     .bind(...bind)
@@ -91,7 +93,8 @@ export async function journeyMarbles(db, params, actor) {
 export async function journeyBoard(db, params, actor) {
   const stage = params.get('stage');
   if (stage) {
-    if (!STAGES.includes(stage) && stage !== 'serving') throw new ValidationError('stage is not a stage');
+    if (!STAGES.includes(stage) && stage !== 'serving' && stage !== 'staff')
+      throw new ValidationError('stage is not a stage');
     return page(
       db,
       stage,
@@ -109,10 +112,10 @@ export async function journeyBoard(db, params, actor) {
         `SELECT
            SUM(stage_rank >= 1) AS supporter, SUM(stage_rank >= 2) AS attendee, SUM(stage_rank >= 3) AS volunteer,
            SUM(stage_rank >= 4) AS activity, SUM(stage_rank >= 5) AS class,
-           SUM(serving_now > 0) AS serving_now, SUM(service_terms > 0) AS served_ever,
+           SUM(serving_now > 0) AS serving_now, SUM(service_terms > 0) AS served_ever, SUM(staff_led > 0) AS staff,
            SUM(first_attended_year = ?1) AS attendee_new, SUM(first_volunteer_year = ?1) AS volunteer_new,
            SUM(first_activity_year = ?1) AS activity_new, SUM(first_class_year = ?1) AS class_new,
-           SUM(first_service_year = ?1) AS serving_new
+           SUM(first_service_year = ?1) AS serving_new, SUM(first_staff_year = ?1) AS staff_new
          FROM (${BASE}) x`
       )
       .bind(year ?? -1)
@@ -120,7 +123,7 @@ export async function journeyBoard(db, params, actor) {
   ).results[0];
   const funnel = Object.fromEntries(Object.entries(reached).map(([k, v]) => [k, v ?? 0]));
   const columns = {};
-  for (const s of [...STAGES, 'serving']) columns[s] = await page(db, s, params, actor, COLUMN_SIZE, 0);
+  for (const s of [...STAGES, 'serving', 'staff']) columns[s] = await page(db, s, params, actor, COLUMN_SIZE, 0);
   return { funnel, year, thisYear, columns };
 }
 

@@ -559,7 +559,7 @@ export default function MarbleFunnel({ people, thisYear, selectedId, onSelect, o
           </li>
         ))}
         <li>Paler: not active in the last two years</li>
-        <li>Ring: serving, and has also led</li>
+        <li>Ring: serving or event staff, and has also led</li>
       </ul>
     </div>
   );

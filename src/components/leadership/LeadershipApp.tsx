@@ -186,6 +186,7 @@ export default function LeadershipApp() {
                 <Dashboard
                   rows={rows}
                   activityTypes={data.activityTypes}
+                  staffTypes={data.staffTypes}
                   filters={filters}
                   onFilters={setFilters}
                   sort={sort}

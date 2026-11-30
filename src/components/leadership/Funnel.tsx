@@ -1,18 +1,21 @@
-import { JOURNEY_STAGES, type JourneyFunnel, type JourneyStage } from './model';
+import { JOURNEY_STAGES, type JourneyFunnel, type JourneyLane } from './model';
 
-const STEPS: { id: JourneyStage | 'serving'; label: string; count: keyof JourneyFunnel; fresh: keyof JourneyFunnel }[] =
-  [
-    { id: 'attendee', label: 'Attended', count: 'attendee', fresh: 'attendee_new' },
-    { id: 'volunteer', label: 'Volunteered or beyond', count: 'volunteer', fresh: 'volunteer_new' },
-    { id: 'activity', label: 'Led an activity or beyond', count: 'activity', fresh: 'activity_new' },
-    { id: 'class', label: 'Led a class', count: 'class', fresh: 'class_new' },
-    { id: 'serving', label: 'Serving now', count: 'serving_now', fresh: 'serving_new' },
-  ];
+/** The two lanes beside the stages: they do not need leading first, so they have no share of the step above. */
+const SIDE = new Set<JourneyLane>(['staff', 'serving']);
+
+const STEPS: { id: JourneyLane; label: string; count: keyof JourneyFunnel; fresh: keyof JourneyFunnel }[] = [
+  { id: 'attendee', label: 'Attended', count: 'attendee', fresh: 'attendee_new' },
+  { id: 'volunteer', label: 'Volunteered or beyond', count: 'volunteer', fresh: 'volunteer_new' },
+  { id: 'activity', label: 'Led an activity or beyond', count: 'activity', fresh: 'activity_new' },
+  { id: 'class', label: 'Led a class', count: 'class', fresh: 'class_new' },
+  { id: 'staff', label: 'Event staff', count: 'staff', fresh: 'staff_new' },
+  { id: 'serving', label: 'Serving now', count: 'serving_now', fresh: 'serving_new' },
+];
 
 /**
  * How many people have reached each step, as bars. The first four are cumulative (everyone
  * at or beyond that stage), so each is no longer than the one above; the percentage is the
- * share of the step before. Serving sits apart, since it does not need leading first. With a
+ * share of the step before. Event staff and Serving sit apart, since it does not need leading first. With a
  * year chosen, each step also says how many first reached it that year.
  */
 export default function Funnel({
@@ -28,9 +31,9 @@ export default function Funnel({
   years: number[];
   onYear: (y: number | null) => void;
   active: string | null;
-  onPick: (id: JourneyStage | 'serving') => void;
+  onPick: (id: JourneyLane) => void;
 }) {
-  const top = Math.max(funnel.attendee, funnel.serving_now, 1);
+  const top = Math.max(funnel.attendee, funnel.serving_now, funnel.staff, 1);
   return (
     <section aria-label="Funnel" className="mb-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -54,7 +57,7 @@ export default function Funnel({
       <ul className="space-y-1.5">
         {STEPS.map((s, i) => {
           const n = funnel[s.count] as number;
-          const before = i > 0 && s.id !== 'serving' ? (funnel[STEPS[i - 1].count] as number) : null;
+          const before = i > 0 && !SIDE.has(s.id) ? (funnel[STEPS[i - 1].count] as number) : null;
           const share = before ? Math.round((n / before) * 100) : null;
           const fresh = funnel[s.fresh] as number;
           const label = JOURNEY_STAGES.find((j) => j.id === s.id)?.label ?? s.label;
@@ -72,7 +75,7 @@ export default function Funnel({
                   aria-hidden="true"
                 >
                   <span
-                    className={`block h-full rounded ${s.id === 'serving' ? 'bg-sky-600/70' : 'bg-(--aw-color-primary-strong)'}`}
+                    className={`block h-full rounded ${SIDE.has(s.id) ? 'bg-sky-600/70' : 'bg-(--aw-color-primary-strong)'}`}
                     style={{ width: `${Math.max((n / top) * 100, n > 0 ? 1.5 : 0)}%` }}
                   />
                 </span>

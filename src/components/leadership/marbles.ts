@@ -1,10 +1,11 @@
 // The marble funnel's rules and geometry, kept apart from the canvas so they can be tested.
 // One marble per person. The funnel is a trunk (Supporter, Attendee, Volunteer) that splits
-// into two channels: Teaching (Leads an activity, Leads a class) and Service (Serving now).
+// into two channels: Teaching (Leads an activity, Leads a class) and Service (Event staff,
+// Serving now).
 
-import type { JourneyStage } from './model';
+import type { JourneyLane, JourneyStage } from './model';
 
-export type Chamber = JourneyStage | 'serving';
+export type Chamber = JourneyLane;
 export type Branch = 'trunk' | 'teaching' | 'service';
 
 export interface MarbleRow {
@@ -12,6 +13,7 @@ export interface MarbleRow {
   name: string;
   stage: JourneyStage | null;
   serving_now: number;
+  staff_led: number;
   on_board_now: number;
   last_active_year: number | null;
   do_not_contact: number;
@@ -22,7 +24,7 @@ export interface Placed {
   name: string;
   chamber: Chamber;
   branch: Branch;
-  /** Serving now and also led an activity or class: drawn with a ring. */
+  /** Serving now or on event staff, and also led an activity or class: drawn with a ring. */
   alsoLed: boolean;
   /** Last active this year or last: drawn brighter. */
   recent: boolean;
@@ -35,33 +37,36 @@ export const BRANCH_OF: Record<Chamber, Branch> = {
   volunteer: 'trunk',
   activity: 'teaching',
   class: 'teaching',
+  staff: 'service',
   serving: 'service',
 };
 
 /**
  * Where a person's marble goes. Someone serving now goes down the Service channel, even if
- * they have led, because a marble can only be in one place (the bars above count both).
- * People with no stage and no service have no marble.
+ * they have led, because a marble can only be in one place (the bars above count both). Event
+ * staff (they led or co-led a registrar, coordinator, or similar role) come next, then
+ * everyone else by stage. People with no stage, no service, and no staff role have no marble.
  */
 export function place(row: MarbleRow, thisYear: number): Placed | null {
   const serving = row.serving_now > 0;
-  if (!serving && !row.stage) return null;
-  const chamber: Chamber = serving ? 'serving' : (row.stage as JourneyStage);
+  const staff = row.staff_led > 0;
+  if (!serving && !staff && !row.stage) return null;
+  const chamber: Chamber = serving ? 'serving' : staff ? 'staff' : (row.stage as JourneyStage);
   return {
     id: row.person_id,
     name: row.name,
     chamber,
     branch: BRANCH_OF[chamber],
-    alsoLed: serving && (row.stage === 'activity' || row.stage === 'class'),
+    alsoLed: (serving || staff) && (row.stage === 'activity' || row.stage === 'class'),
     recent: row.last_active_year !== null && row.last_active_year >= thisYear - 1,
     muted: row.do_not_contact > 0,
   };
 }
 
-export const CHAMBERS: Chamber[] = ['supporter', 'attendee', 'volunteer', 'activity', 'class', 'serving'];
+export const CHAMBERS: Chamber[] = ['supporter', 'attendee', 'volunteer', 'activity', 'class', 'staff', 'serving'];
 
 export function tally(placed: Placed[]): Record<Chamber, number> {
-  const out = { supporter: 0, attendee: 0, volunteer: 0, activity: 0, class: 0, serving: 0 };
+  const out = { supporter: 0, attendee: 0, volunteer: 0, activity: 0, class: 0, staff: 0, serving: 0 };
   for (const p of placed) out[p.chamber]++;
   return out;
 }
@@ -101,7 +106,9 @@ export const ROOMS: Room[] = [
     hole: [60, 316],
   },
   { chamber: 'class', label: 'Leads a class', x0: 60, x1: 316, y0: 830, shoulder: 940, floor: 940, hole: [60, 316] },
-  { chamber: 'serving', label: 'Serving now', x0: 324, x1: 580, y0: 720, shoulder: 940, floor: 940, hole: [324, 580] },
+  // The service channel mirrors the teaching one: event staff on top, and below it those serving now.
+  { chamber: 'staff', label: 'Event staff', x0: 324, x1: 580, y0: 720, shoulder: 830, floor: 830, hole: [324, 580] },
+  { chamber: 'serving', label: 'Serving now', x0: 324, x1: 580, y0: 830, shoulder: 940, floor: 940, hole: [324, 580] },
 ];
 
 /**
@@ -170,7 +177,8 @@ export function outline(): [number, number][] {
  */
 export const CAT = { wall: 2, everything: 0xffff };
 export const floorCategory = (c: Chamber): number => 4 << CHAMBERS.indexOf(c);
-export const marbleCategory = (c: Chamber): number => 256 << CHAMBERS.indexOf(c);
+// Floors take bits 2 to 8 and marbles bits 9 to 15, so seven chambers never share a bit.
+export const marbleCategory = (c: Chamber): number => 512 << CHAMBERS.indexOf(c);
 export const marbleMask = (c: Chamber): number => marbleCategory(c) | CAT.wall | floorCategory(c);
 
 /** Marbles shrink as the biggest chamber fills, within sensible limits. */
@@ -254,6 +262,7 @@ export function cardFor(row: MarbleRow, p: Placed): { title: string; lines: stri
   const room = ROOMS.find((r) => r.chamber === p.chamber) as Room;
   const lines = [room.label];
   if (p.alsoLed) lines.push('Has also led an activity or class');
+  if (row.staff_led > 0 && p.chamber !== 'staff') lines.push('Has also been event staff');
   if (row.on_board_now > 0) lines.push('On the board now');
   lines.push(row.last_active_year === null ? 'No activity recorded' : `Last active in ${row.last_active_year}`);
   if (p.muted) lines.push('Do not contact');
@@ -266,7 +275,7 @@ export function summary(counts: Record<Chamber, number>): string {
   return (
     `Marble funnel. Trunk: ${n('supporter')} supporters, ${n('attendee')} attendees, ${n('volunteer')} volunteers. ` +
     `Teaching branch: ${n('activity')} lead an activity, ${n('class')} lead a class. ` +
-    `Service branch: ${n('serving')} serving now.`
+    `Service branch: ${n('staff')} event staff, ${n('serving')} serving now.`
   );
 }
 

@@ -22,6 +22,8 @@ import {
   sortRows,
   statusCounts,
   summarizeByType,
+  totalIn,
+  roleLabel,
   type Data,
   type Filters,
   type Person,
@@ -400,5 +402,45 @@ describe('mentors and co-leads', () => {
       ],
     };
     expect(mentoredRoles(odd, 3)).toEqual([]);
+  });
+});
+
+describe('staff roles in the people table', () => {
+  const staffed: Data = {
+    ...data,
+    activities: [
+      ...data.activities,
+      { id: 99, name: 'Registrar', scope: 'staff', type: 'Registration', subtype: null },
+    ],
+    roles: [
+      ...data.roles,
+      {
+        id: 990,
+        person_id: 1,
+        activity_id: 99,
+        event_id: data.events[0].id,
+        leadership_type: 'solo',
+        how_it_went: null,
+      },
+    ],
+  };
+  it('keeps them out of the leading total and counts them under Staff', () => {
+    const before = buildRows(data).find((r) => r.person.id === 1)!;
+    const row = buildRows(staffed).find((r) => r.person.id === 1)!;
+    expect(row.total).toBe(before.total);
+    expect(row.staffTotal).toBe(1);
+    expect(totalIn(row, 'staff')).toBe(1);
+    expect(scopedCounts(row.cells.get('Registration'), 'all').total).toBe(0);
+    expect(scopedCounts(row.cells.get('Registration'), 'staff').counts.solo).toBe(1);
+  });
+});
+
+describe('staff wording and facts', () => {
+  it('names the three roles for staff, and leaves classes and activities alone', () => {
+    expect(roleLabel('solo', 'staff')).toBe('Lead');
+    expect(roleLabel('partner', 'staff')).toBe('Co-staff');
+    expect(roleLabel('assisting', 'staff')).toBe('Assistant');
+    expect(roleLabel('partner', 'class')).toBe('Partner');
+    expect(roleLabel('solo', undefined)).toBe('Solo');
   });
 });

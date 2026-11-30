@@ -22,6 +22,7 @@ const SCOPES: { value: ScopeFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'class', label: 'Classes' },
   { value: 'activity', label: 'Activities' },
+  { value: 'staff', label: 'Staff' },
 ];
 const STATUS_TONE: Record<Status, string> = {
   active: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-200',
@@ -32,6 +33,8 @@ const STATUS_TONE: Record<Status, string> = {
 interface Props {
   rows: PersonRow[];
   activityTypes: string[];
+  /** Shown as the columns while Staff is chosen. */
+  staffTypes?: string[];
   filters: Filters;
   onFilters: (f: Filters) => void;
   sort: { key: SortKey; descending: boolean };
@@ -72,6 +75,7 @@ function Chip({
 export default function Dashboard({
   rows,
   activityTypes,
+  staffTypes = [],
   filters,
   onFilters,
   sort,
@@ -114,6 +118,7 @@ export default function Dashboard({
     </th>
   );
 
+  const columns = filters.scope === 'staff' ? staffTypes : activityTypes;
   const total = (row: PersonRow) => (filters.scope === 'all' ? row.total : totalIn(row, filters.scope));
 
   return (
@@ -192,7 +197,7 @@ export default function Dashboard({
           <thead>
             <tr>
               {header('name', 'Person', 'left-0 z-20 min-w-[12rem]')}
-              {activityTypes.map((t) => header(`type:${t}`, t, 'z-10 min-w-[5.5rem]'))}
+              {columns.map((t) => header(`type:${t}`, t, 'z-10 min-w-[5.5rem]'))}
               {header('total', 'Total', 'z-10 text-right')}
               {header('recent', 'Last led')}
               <th
@@ -238,7 +243,7 @@ export default function Dashboard({
                       <PersonTags person={row.person} />
                     </span>
                   </th>
-                  {activityTypes.map((t) => {
+                  {columns.map((t) => {
                     const { counts, total: n } = scopedCounts(row.cells.get(t), filters.scope);
                     return (
                       <td
@@ -267,7 +272,7 @@ export default function Dashboard({
             })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={activityTypes.length + 4} className="px-2 py-8 text-center text-muted">
+                <td colSpan={columns.length + 4} className="px-2 py-8 text-center text-muted">
                   No one matches. Try turning on more statuses above, or clearing the search.
                 </td>
               </tr>

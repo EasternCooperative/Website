@@ -2,7 +2,7 @@
 // can be tested with a stub. All SQL is parameterized; every table soft-deletes.
 
 const STATUSES = ['active', 'hiatus', 'inactive'];
-const SCOPES = ['class', 'activity'];
+const SCOPES = ['class', 'activity', 'staff'];
 const EVENT_TYPES = ['extended', 'one_day', 'weekend'];
 const LEADERSHIP_TYPES = ['solo', 'partner', 'assisting'];
 const NOTE_KINDS = ['note', 'ready'];
@@ -278,7 +278,7 @@ export async function bootstrap(db) {
     live('service'),
     live('volunteer'),
     live('outreach'),
-    db.prepare('SELECT name FROM activity_type ORDER BY name').all(),
+    db.prepare('SELECT name, kind FROM activity_type ORDER BY name').all(),
     // City and state, and the postal code's center point rounded to about a kilometer. No street, no code.
     db.prepare('SELECT person_id, city, state, ROUND(lat, 2) AS lat, ROUND(lng, 2) AS lng FROM person_location').all(),
     db.prepare('SELECT id, name, city, state, address, lat, lng FROM venue ORDER BY name').all(),
@@ -295,7 +295,9 @@ export async function bootstrap(db) {
     service: service.results,
     volunteers: volunteers.results,
     outreach: outreach.results,
-    activityTypes: types.results.map((r) => r.name),
+    // Teaching types only, so every existing type list stays free of staff roles.
+    activityTypes: types.results.filter((r) => r.kind !== 'staff').map((r) => r.name),
+    staffTypes: types.results.filter((r) => r.kind === 'staff').map((r) => r.name),
     locations: places.results,
     venues: venues.results,
     expertise: expertise.results,
@@ -309,7 +311,7 @@ export async function createRow(db, resource, values, author) {
   const audited = isAudited(table);
   const cols = audited ? [...TABLES[table], 'created_by', 'updated_by'] : TABLES[table];
   const data = audited ? { ...values, created_by: author, updated_by: author } : { ...values, author };
-  if (table === 'activity') await ensureType(db, data.type);
+  if (table === 'activity') await ensureType(db, data.type, data.scope);
   const res = await db
     .prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`)
     .bind(...cols.map((c) => data[c] ?? null))
@@ -326,7 +328,7 @@ export async function updateRow(db, resource, rowId, values, author) {
   const cols = Object.keys(values).filter((c) => TABLES[table].includes(c));
   if (!cols.length) throw new ValidationError('nothing to update');
   const audited = isAudited(table);
-  if (table === 'activity' && values.type) await ensureType(db, values.type);
+  if (table === 'activity' && values.type) await ensureType(db, values.type, values.scope);
   const res = await db
     .prepare(
       `UPDATE ${table} SET ${cols.map((c) => `${c} = ?`).join(', ')}${audited ? ', updated_by = ?' : ''}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ? AND deleted_at IS NULL`
@@ -413,8 +415,21 @@ export async function softDelete(db, resource, rowId, author) {
   return res.meta.changes > 0;
 }
 
-async function ensureType(db, type) {
-  await db.prepare('INSERT OR IGNORE INTO activity_type (name) VALUES (?)').bind(type).run();
+/**
+ * Makes sure the type exists, as a staff type for staff activities and a teaching type for
+ * the rest. A type keeps its kind, so a registrar can never land in the Dancing column.
+ */
+async function ensureType(db, type, scope) {
+  const kind = scope === 'staff' ? 'staff' : 'teaching';
+  await db.prepare('INSERT OR IGNORE INTO activity_type (name, kind) VALUES (?, ?)').bind(type, kind).run();
+  const { results } = await db.prepare('SELECT kind FROM activity_type WHERE name = ?').bind(type).all();
+  if (results[0] && results[0].kind !== kind) {
+    throw new ValidationError(
+      kind === 'staff'
+        ? `"${type}" is a teaching type, so it cannot hold staff roles`
+        : `"${type}" is a staff type, so it cannot hold a class or activity`
+    );
+  }
 }
 
 /** Bulk-add roles for one event. Existing live person+activity+event rows are skipped. */

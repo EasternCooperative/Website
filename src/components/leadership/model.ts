@@ -3,7 +3,7 @@
 // computes a "ready" score. Readiness is a human judgment recorded as notes.
 
 export type LeadershipType = 'solo' | 'partner' | 'assisting';
-export type Scope = 'class' | 'activity';
+export type Scope = 'class' | 'activity' | 'staff';
 // Whether someone is available to LEAD. Mentoring is a separate yes/no on Person.
 export type Status = 'active' | 'hiatus' | 'inactive';
 
@@ -182,25 +182,30 @@ export interface Data {
   /** What leaders offered for an event, and the type chosen for each form genre. */
   offers?: Offer[];
   genreMap?: GenreMapping[];
+  /** Teaching types only. Staff types (Registration, Coordination, ...) are listed apart. */
   activityTypes: string[];
+  staffTypes?: string[];
 }
 
 export type Counts = Record<LeadershipType, number>;
 export interface Cell {
   class: Counts;
   activity: Counts;
+  staff: Counts;
   total: number;
 }
 export interface PersonRow {
   person: Person;
   cells: Map<string, Cell>;
+  /** Classes and activities led. Staff roles are counted apart, in staffTotal. */
   total: number;
+  staffTotal: number;
   lastYear: number | null;
   latestReady: Note | null;
 }
 
 const emptyCounts = (): Counts => ({ solo: 0, partner: 0, assisting: 0 });
-const emptyCell = (): Cell => ({ class: emptyCounts(), activity: emptyCounts(), total: 0 });
+const emptyCell = (): Cell => ({ class: emptyCounts(), activity: emptyCounts(), staff: emptyCounts(), total: 0 });
 
 /** One row per person: counts of roles by activity type, split by scope and role. */
 export function buildRows(data: Data): PersonRow[] {
@@ -208,7 +213,10 @@ export function buildRows(data: Data): PersonRow[] {
   const years = new Map(data.events.map((e) => [e.id, e.year]));
 
   const rows = new Map<number, PersonRow>(
-    data.people.map((person) => [person.id, { person, cells: new Map(), total: 0, lastYear: null, latestReady: null }])
+    data.people.map((person) => [
+      person.id,
+      { person, cells: new Map(), total: 0, staffTotal: 0, lastYear: null, latestReady: null },
+    ])
   );
 
   for (const role of data.roles) {
@@ -219,7 +227,9 @@ export function buildRows(data: Data): PersonRow[] {
     cell[activity.scope][role.leadership_type] += 1;
     cell.total += 1;
     row.cells.set(activity.type, cell);
-    row.total += 1;
+    // The headline total is leading (classes and activities). Staff roles count under Staff.
+    if (activity.scope !== 'staff') row.total += 1;
+    else row.staffTotal += 1;
     const year = years.get(role.event_id);
     if (year !== undefined && (row.lastYear === null || year > row.lastYear)) row.lastYear = year;
   }
@@ -234,6 +244,15 @@ export function buildRows(data: Data): PersonRow[] {
 }
 
 export const ROLE_LABELS: Record<LeadershipType, string> = { solo: 'Solo', partner: 'Partner', assisting: 'Assisting' };
+/** The same three roles, as they read for event staff: one in charge, two or more sharing it, or helping. */
+export const STAFF_ROLE_LABELS: Record<LeadershipType, string> = {
+  solo: 'Lead',
+  partner: 'Co-staff',
+  assisting: 'Assistant',
+};
+export const roleLabel = (type: LeadershipType, scope: Scope | undefined): string =>
+  scope === 'staff' ? STAFF_ROLE_LABELS[type] : ROLE_LABELS[type];
+export const SCOPE_NAMES: Record<Scope, string> = { class: 'Class', activity: 'Activity', staff: 'Staff' };
 
 /** "2 solo, 1 assisting", omitting zeros. Used for screen readers and tooltips. */
 export function describeCounts(counts: Counts): string {
@@ -250,12 +269,13 @@ export function intensity(total: number): 0 | 1 | 2 | 3 {
   return 3;
 }
 
-/** Which roles count: classes and activities together, or one of them. */
+/** Which roles count: classes and activities together (leading), or one kind alone. */
 export type ScopeFilter = 'all' | Scope;
 
 /** A cell's counts for the chosen scope, with their total. */
 export function scopedCounts(cell: Cell | undefined, scope: ScopeFilter): { counts: Counts; total: number } {
   if (!cell) return { counts: emptyCounts(), total: 0 };
+  // "all" means leading: classes and activities, never staff.
   const counts =
     scope === 'all'
       ? {
@@ -593,6 +613,8 @@ export interface EngagementRow {
   roles_led: number;
   roles_total: number;
   last_led_year: number | null;
+  /** Event staff roles (registrar, coordinator, ...). Not counted in roles_led. */
+  staff_roles: number;
   volunteer_count: number;
   member_now: number;
   serving_now: number;
@@ -771,6 +793,7 @@ export function factsFor(row: EngagementRow): string[] {
     row.roles_led > 0 ? `Led ${row.roles_led}${row.last_led_year ? `, last in ${row.last_led_year}` : ''}` : 'Never led'
   );
   if (row.volunteer_count > 0) facts.push(`Helped ${plural(row.volunteer_count, 'time', 'times')}`);
+  if (row.staff_roles > 0) facts.push(`Staffed ${plural(row.staff_roles, 'role', 'roles')}`);
   if (row.member_now) facts.push('Member');
   if (row.serving_now > 0) facts.push('Serving now');
   if (row.gift_count > 0) {
@@ -802,6 +825,7 @@ export const SCORE_FIELDS = [
   { key: 'attended', label: 'Per event attended' },
   { key: 'led', label: 'Per class or activity led' },
   { key: 'volunteer', label: 'Per time helped' },
+  { key: 'staff', label: 'Per event staff role' },
   { key: 'member', label: 'Current member' },
   { key: 'tier', label: 'Per giving tier' },
   { key: 'recent', label: 'Came in the last two years' },
@@ -815,6 +839,7 @@ export const DEFAULT_WEIGHTS: ScoreWeights = {
   attended: 1,
   led: 3,
   volunteer: 2,
+  staff: 1,
   member: 3,
   tier: 2,
   recent: 3,
@@ -828,6 +853,7 @@ export function scoreFor(row: EngagementRow, w: ScoreWeights, year: number) {
     { label: `${row.events_attended} attended`, points: row.events_attended * w.attended },
     { label: `${row.roles_led} led`, points: row.roles_led * w.led },
     { label: `${row.volunteer_count} helped`, points: row.volunteer_count * w.volunteer },
+    { label: `${row.staff_roles} staffed`, points: row.staff_roles * w.staff },
     { label: 'member', points: row.member_now ? w.member : 0 },
     { label: 'giving', points: (row.giving_tier_rank ?? 0) * w.tier },
     { label: 'recent', points: row.last_event_year && row.last_event_year >= year - 2 ? w.recent : 0 },
@@ -841,6 +867,8 @@ export function scoreFor(row: EngagementRow, w: ScoreWeights, year: number) {
 // The engagement journey: a stage derived from records, and a hand-set plan.
 
 export type JourneyStage = 'supporter' | 'attendee' | 'volunteer' | 'activity' | 'class';
+/** A lane beside the stages: anyone who qualifies, whatever their stage. */
+export type JourneyLane = JourneyStage | 'serving' | 'staff';
 /** The pipeline, in order. Serving on a committee or the board is a separate lane. */
 export const JOURNEY_STAGES: { id: JourneyStage; label: string }[] = [
   { id: 'supporter', label: 'Supporter' },
@@ -868,8 +896,10 @@ export interface JourneyRow {
   first_activity_year: number | null;
   first_class_year: number | null;
   first_service_year: number | null;
+  first_staff_year: number | null;
   activities_led: number;
   classes_led: number;
+  staff_led: number;
   volunteer_count: number;
   events_registered: number;
   service_terms: number;
@@ -889,12 +919,14 @@ export interface JourneyFunnel {
   activity: number;
   class: number;
   serving_now: number;
+  staff: number;
   served_ever: number;
   attendee_new: number;
   volunteer_new: number;
   activity_new: number;
   class_new: number;
   serving_new: number;
+  staff_new: number;
 }
 export interface JourneyColumn {
   people: JourneyRow[];
@@ -906,7 +938,7 @@ export interface JourneyBoard {
   funnel: JourneyFunnel;
   year: number | null;
   thisYear: number;
-  columns: Record<JourneyStage | 'serving', JourneyColumn>;
+  columns: Record<JourneyLane, JourneyColumn>;
 }
 
 /** The year a person first reached each step, for the strip. Supporter has no year. */
@@ -930,6 +962,7 @@ export function journeyEvidence(row: JourneyRow): string {
   if (row.volunteer_count > 0) bits.push(`Helped ${plural(row.volunteer_count, 'time', 'times')}`);
   if (row.activities_led > 0) bits.push(`Led ${plural(row.activities_led, 'activity', 'activities')}`);
   if (row.classes_led > 0) bits.push(`Led ${plural(row.classes_led, 'class', 'classes')}`);
+  if (row.staff_led > 0) bits.push(`Staffed ${plural(row.staff_led, 'role', 'roles')}`);
   if (row.serving_now > 0) bits.push(row.on_board_now ? 'On the board' : 'On a committee');
   if (!bits.length) bits.push('Member or donor, no events yet');
   return bits.join(' · ');

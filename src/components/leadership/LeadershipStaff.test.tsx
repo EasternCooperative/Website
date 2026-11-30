@@ -167,6 +167,20 @@ describe('Staff an event', () => {
     expect(c.textContent).not.toContain('recurring');
   });
 
+  it('says when someone has also run event staff roles, as a small plus', async () => {
+    current.activities.push({ id: 9, name: 'Registrar', scope: 'staff', type: 'Registration', subtype: null });
+    current.roles.push({
+      id: 9,
+      person_id: 1,
+      activity_id: 9,
+      event_id: 1,
+      leadership_type: 'solo',
+      how_it_went: null,
+    });
+    const c = await open();
+    expect(c.textContent).toContain('Staffed 1 event role. A small plus when people are otherwise alike.');
+  });
+
   it('filters, includes people away, and edits the weights', async () => {
     const c = await open();
     await click(buttonWithText(c, /^Include unavailable people/));
