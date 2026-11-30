@@ -23,6 +23,7 @@ import {
   statusCounts,
   summarizeByType,
   totalIn,
+  roleLabel,
   type Data,
   type Filters,
   type Person,
@@ -431,5 +432,15 @@ describe('staff roles in the people table', () => {
     expect(totalIn(row, 'staff')).toBe(1);
     expect(scopedCounts(row.cells.get('Registration'), 'all').total).toBe(0);
     expect(scopedCounts(row.cells.get('Registration'), 'staff').counts.solo).toBe(1);
+  });
+});
+
+describe('staff wording and facts', () => {
+  it('names the three roles for staff, and leaves classes and activities alone', () => {
+    expect(roleLabel('solo', 'staff')).toBe('Lead');
+    expect(roleLabel('partner', 'staff')).toBe('Co-staff');
+    expect(roleLabel('assisting', 'staff')).toBe('Assistant');
+    expect(roleLabel('partner', 'class')).toBe('Partner');
+    expect(roleLabel('solo', undefined)).toBe('Solo');
   });
 });

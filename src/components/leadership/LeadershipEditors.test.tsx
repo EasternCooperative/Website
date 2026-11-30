@@ -809,3 +809,65 @@ describe('moving between sections', () => {
     expect(c.textContent).toContain('Showing 2 of 2');
   });
 });
+
+describe('event staff', () => {
+  beforeEach(() => {
+    current.activities.push({ id: 90, name: 'Registrar', scope: 'staff', type: 'Registration', subtype: null });
+    current.staffTypes = ['Registration', 'Coordination'];
+    current.roles.push({
+      id: 90,
+      person_id: 1,
+      activity_id: 90,
+      event_id: 1,
+      leadership_type: 'solo',
+      how_it_went: null,
+    });
+  });
+  const columns = (c: Element) => [...c.querySelectorAll('thead th')].map((th) => th.textContent ?? '');
+
+  it('counts staff roles under their own scope, never in the leading total', async () => {
+    const c = await open();
+    expect(columns(c).join('|')).not.toContain('Registration');
+    await click(radio(c, 'scope', 'staff'));
+    const cols = columns(c).join('|');
+    expect(cols).toContain('Registration');
+    expect(cols).toContain('Coordination');
+    expect(cols).not.toContain('Games');
+    await click(radio(c, 'scope', 'all'));
+    expect(columns(c).join('|')).not.toContain('Registration');
+  });
+
+  it('words a staff role as Lead, and says it is staff', async () => {
+    const c = await open();
+    await openPerson(c, 'Person A');
+    expect(panel(c).textContent).toContain('Lead, Registration');
+    expect(panel(c).textContent).toContain(', staff');
+  });
+
+  it('offers Lead, Co-staff, and Assistant once a staff activity is picked', async () => {
+    const c = await open();
+    await openPerson(c, 'Person A');
+    await click(button(panel(c), 'Add a role'));
+    const form = panel(c).querySelector('form[aria-label="Add a role"]')!;
+    expect(form.textContent).toContain('Registrar (staff)');
+    expect(form.textContent).toContain('Solo');
+    await setField(field(form, 'Activity or class'), '90');
+    expect(form.textContent).toContain('Co-staff');
+    expect(form.textContent).toContain('Assistant');
+    expect(form.textContent).not.toContain('Partner');
+  });
+
+  it('lists staff roles by kind, and offers only staff types when adding one', async () => {
+    const c = await open();
+    await tab(c, 'Activities');
+    expect(c.textContent).toContain('Registrar');
+    expect(c.textContent).toContain('Registrar Staff');
+    await click(button(c, 'Add an activity'));
+    await click(radio(panel(c), 'scope', 'staff'));
+    const options = [...panel(c).querySelectorAll('#activity-types option')].map((o) => o.getAttribute('value'));
+    expect(options).toEqual(['Registration', 'Coordination']);
+    expect(panel(c).textContent).toContain('Registration, Coordination, Business, and so on.');
+    await setField(field(panel(c), 'Type'), 'Hospitality');
+    expect(panel(c).textContent).toContain('A new type.');
+  });
+});

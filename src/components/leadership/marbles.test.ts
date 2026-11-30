@@ -236,3 +236,12 @@ describe('the funnel', () => {
     expect(roomAt(320, 600)).toBeNull();
   });
 });
+
+describe('cardFor with event staff', () => {
+  it('says so for someone in another chamber, and not for someone already in Event staff', () => {
+    const serving = row({ serving_now: 1, staff_led: 2 });
+    expect(cardFor(serving, place(serving, 2026)!).lines).toContain('Has also been event staff');
+    const staff = row({ staff_led: 2 });
+    expect(cardFor(staff, place(staff, 2026)!).lines).not.toContain('Has also been event staff');
+  });
+});

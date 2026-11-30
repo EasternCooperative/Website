@@ -235,6 +235,7 @@ describe('the optional score', () => {
 describe('the facts behind a row', () => {
   it('says each thing in words, and nothing that is empty', () => {
     expect(factsFor(rowOf())).toEqual(['Registered for 4 events, last in 2023', 'Never led']);
+    expect(factsFor(rowOf({ staff_roles: 3 }))).toContain('Staffed 3 roles');
     expect(
       factsFor(
         rowOf({

@@ -212,6 +212,23 @@ describe('the Journey view', () => {
     expect(c.textContent).toContain('Person Z');
   });
 
+  it('shows event staff as a lane and a bar of their own', async () => {
+    current = board({
+      staff: {
+        people: [rowOf({ person_id: 7, name: 'Person S', stage: 'volunteer', staff_led: 2 })],
+        total: 1,
+        limit: 12,
+        offset: 0,
+      },
+    });
+    current.funnel.staff = 1;
+    const c = await open();
+    const text = c.textContent ?? '';
+    expect(text).toContain('Person S');
+    expect(text).toContain('Event staff');
+    expect(text).toContain('Staffed 2 roles');
+  });
+
   it('refetches when a filter, the search, or the year changes', async () => {
     const c = await open();
     await click(buttonWithText(c, 'Mine'));

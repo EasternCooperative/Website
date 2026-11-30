@@ -586,6 +586,14 @@ describe('event staff in the finder', () => {
     expect(out.find((c) => c.person.id === 7)).toBeUndefined();
   });
 
+  it('counts an assistant on staff for half a lead', () => {
+    const lead = total(withStaff([role(901, 2, 99, 1, 'solo')]), 2);
+    const helper = total(withStaff([role(901, 2, 99, 1, 'assisting')]), 2);
+    expect(helper.staffNote).toBe('Staffed 1 event role');
+    expect(helper.total).toBeLessThanOrEqual(lead.total);
+    expect(helper.total).toBeGreaterThanOrEqual(total(data, 2).total);
+  });
+
   it('counts for less than leading when no type is chosen', () => {
     const open: Brief = { venue: null, date: null, type: '' };
     const staffOnly = total(withStaff([1, 2, 3, 4, 5, 6].map((n) => role(900 + n, 7, 99, 1))), 7, open);
