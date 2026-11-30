@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listDuplicates, mergePeople, previewMerge, type ApiError, type DuplicatePair, type MergePreview } from './api';
+import {
+  dismissDuplicate,
+  listDuplicates,
+  mergePeople,
+  previewMerge,
+  type ApiError,
+  type DuplicatePair,
+  type MergePreview,
+} from './api';
 import { ErrorNote, linkBtn, primaryBtn, secondaryBtn, surface, useAction } from './forms';
 
 const LABELS: Record<string, string> = {
@@ -51,6 +59,14 @@ function PairCard({ pair, onMerged }: { pair: DuplicatePair; onMerged: () => Pro
           </button>
           <button type="button" className={secondaryBtn} onClick={() => choose('b')}>
             Keep {pair.b.name}
+          </button>
+          <button
+            type="button"
+            className={linkBtn}
+            disabled={busy}
+            onClick={() => run(() => dismissDuplicate(pair.a.id, pair.b.id))}
+          >
+            Not a duplicate
           </button>
         </div>
       )}

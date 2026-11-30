@@ -128,3 +128,24 @@ describe('merge', () => {
     expect(found.has('1-5')).toBe(false);
   });
 });
+
+describe('not a duplicate', () => {
+  const pairs = async () =>
+    ((await (await call('duplicates', 'admin@example.org')).json()) as { pairs: unknown[] }).pairs;
+  const dismiss = (a: number, b: number, as = 'admin@example.org') =>
+    call(`duplicates/${a}/${b}`, as, { method: 'POST', body: '{}' });
+
+  it('stops suggesting a pair once an admin dismisses it, in either order', async () => {
+    const before = (await pairs()).length;
+    expect((await dismiss(4, 3)).status).toBe(200);
+    expect(await pairs()).toHaveLength(before - 1);
+    expect((await dismiss(3, 4)).status).toBe(200);
+    expect(one('SELECT COUNT(*) n FROM not_duplicate').n).toBe(1);
+  });
+
+  it('is admin only and rejects unknown people', async () => {
+    expect((await dismiss(3, 4, 'standard@example.org')).status).toBe(403);
+    expect((await dismiss(3, 99)).status).toBe(404);
+    expect((await dismiss(3, 3)).status).toBe(404);
+  });
+});
