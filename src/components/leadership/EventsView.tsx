@@ -30,7 +30,7 @@ import { ActivityOptions, ROLE_OPTIONS, activityLabel } from './RoleForm';
 import {
   EVENT_TYPES,
   EVENT_TYPE_LABELS,
-  ROLE_LABELS,
+  roleLabel,
   eventTitle,
   sortedEvents,
   type Data,
@@ -350,7 +350,7 @@ function EventPanel({
                             <span className="flex items-center gap-2">
                               <RoleMark type={r.leadership_type} />
                               {people.get(r.person_id)!.name}
-                              <span className="text-muted">{ROLE_LABELS[r.leadership_type]}</span>
+                              <span className="text-muted">{roleLabel(r.leadership_type, a.scope)}</span>
                             </span>
                             <ConfirmRemove
                               what={`${people.get(r.person_id)!.name} from ${a.name}`}

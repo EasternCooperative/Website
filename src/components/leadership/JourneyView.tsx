@@ -22,13 +22,17 @@ import {
   type Data,
   type JourneyBoard,
   type JourneyRow,
-  type JourneyStage,
+  type JourneyLane,
   type JourneyTarget,
   type View,
 } from './model';
 
-type Lane = JourneyStage | 'serving';
-const LANES: { id: Lane; label: string }[] = [...JOURNEY_STAGES, { id: 'serving', label: 'Serving now' }];
+type Lane = JourneyLane;
+const LANES: { id: Lane; label: string }[] = [
+  ...JOURNEY_STAGES,
+  { id: 'staff', label: 'Event staff' },
+  { id: 'serving', label: 'Serving now' },
+];
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface Toggles {
@@ -190,6 +194,7 @@ function Card({ row, open, onOpen, now }: { row: JourneyRow; open: boolean; onOp
         </span>
         <span className="mt-0.5 block text-xs text-muted">{journeyEvidence(row)}</span>
         {row.serving_now > 0 && <span className="mt-1 block text-xs text-sky-700 dark:text-sky-300">Serving now</span>}
+        {row.staff_led > 0 && <span className="mt-1 block text-xs text-sky-700 dark:text-sky-300">Event staff</span>}
         {row.target && (
           <span className="mt-1 inline-block rounded-full border border-dashed border-primary px-2 py-0.5 text-xs text-primary">
             Aiming: {TARGET_LABELS[row.target]}
@@ -365,15 +370,15 @@ export default function JourneyView({
                   <summary className="w-fit cursor-pointer select-none hover:text-default">How this works</summary>
                   <div className="absolute right-0 z-10 mt-1 w-80 max-w-[85vw] rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
                     <p>
-                      Each person sits at the furthest step their records show. Serving on a committee or the board is
-                      its own lane, since it does not need leading first. Set a target and a next step to plan where
-                      someone could go.
+                      Each person sits at the furthest step their records show. Event staff and serving on a committee
+                      or the board are their own lanes, since it does not need leading first. Set a target and a next
+                      step to plan where someone could go.
                     </p>
                     {mode === 'marbles' && (
                       <p className="mt-2">
                         Each marble is a person. The funnel splits below Volunteer: teaching one way, service the other.
-                        Someone serving now goes down the service side even if they have also led. The filters apply
-                        here too.
+                        Someone serving now, or on event staff, goes down the service side even if they have also led.
+                        The filters apply here too.
                       </p>
                     )}
                   </div>
@@ -418,7 +423,7 @@ export default function JourneyView({
                       aria-label={lane.label}
                       className={`w-64 shrink-0 rounded-xl border p-2 ${
                         active === lane.id ? 'border-primary' : 'border-gray-200 dark:border-gray-700'
-                      } ${lane.id === 'serving' ? 'bg-sky-50/50 dark:bg-sky-900/10' : ''}`}
+                      } ${lane.id === 'serving' || lane.id === 'staff' ? 'bg-sky-50/50 dark:bg-sky-900/10' : ''}`}
                     >
                       <h3 className="mb-2 flex items-baseline justify-between px-1 font-heading text-heading">
                         {lane.label}

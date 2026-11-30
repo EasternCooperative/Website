@@ -54,6 +54,7 @@ const rowOf = (over: Partial<EngagementRow> = {}): EngagementRow => ({
   roles_led: 0,
   roles_total: 0,
   last_led_year: null,
+  staff_roles: 0,
   volunteer_count: 0,
   member_now: 0,
   serving_now: 0,

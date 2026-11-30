@@ -16,7 +16,7 @@ import {
   useAction,
 } from './forms';
 import { Icon } from './marks';
-import { groupActivities, type Activity, type Data, type Scope } from './model';
+import { SCOPE_NAMES, groupActivities, type Activity, type Data, type Scope } from './model';
 
 interface Props {
   data: Data;
@@ -26,6 +26,7 @@ interface Props {
 const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
   { value: 'class', label: 'Class' },
   { value: 'activity', label: 'Activity' },
+  { value: 'staff', label: 'Staff role' },
 ];
 
 function ActivityPanel({
@@ -53,7 +54,8 @@ function ActivityPanel({
   const subtypes = [
     ...new Set(data.activities.filter((a) => a.type === trimmedType && a.subtype).map((a) => a.subtype as string)),
   ].sort();
-  const isNewType = trimmedType !== '' && !data.activityTypes.includes(trimmedType);
+  const typeChoices = scope === 'staff' ? (data.staffTypes ?? []) : data.activityTypes;
+  const isNewType = trimmedType !== '' && !typeChoices.includes(trimmedType);
   const ready = name.trim() !== '' && scope !== '' && trimmedType !== '';
   const dirty =
     !activity ||
@@ -107,18 +109,23 @@ function ActivityPanel({
         <div>
           <Segmented name="scope" legend="Kind" value={scope} options={SCOPE_OPTIONS} onChange={setScope} />
           <p className="mt-1 text-xs text-muted">
-            A class is a whole session. An activity is one game, dance, or song.
+            A class is a whole session. An activity is one game, dance, or song. A staff role keeps an event running,
+            such as registrar or weekend coordinator.
           </p>
         </div>
         <Field
           label="Type"
           hint={
-            isNewType ? 'A new type. It becomes a column in the People table.' : 'Drama, Games, Dancing, and so on.'
+            isNewType
+              ? 'A new type. It becomes a column in the People table.'
+              : scope === 'staff'
+                ? 'Registration, Coordination, Business, and so on.'
+                : 'Drama, Games, Dancing, and so on.'
           }
         >
           <input value={type} onChange={(e) => setType(e.target.value)} list="activity-types" className={inputCls} />
           <datalist id="activity-types">
-            {data.activityTypes.map((t) => (
+            {typeChoices.map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
@@ -240,7 +247,7 @@ export default function ActivitiesView({ data, onChanged }: Props) {
                         <span>
                           <span className="font-medium">{a.name}</span>{' '}
                           <span className="text-muted">
-                            {a.scope === 'class' ? 'Class' : 'Activity'}
+                            {SCOPE_NAMES[a.scope]}
                             {a.subtype ? `, ${a.subtype}` : ''}
                           </span>
                         </span>

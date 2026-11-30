@@ -12,6 +12,7 @@ const people: MarbleRow[] = [
     name: 'Person A',
     stage: 'supporter',
     serving_now: 0,
+    staff_led: 0,
     on_board_now: 0,
     last_active_year: 2026,
     do_not_contact: 0,
@@ -21,6 +22,7 @@ const people: MarbleRow[] = [
     name: 'Person B',
     stage: 'attendee',
     serving_now: 0,
+    staff_led: 0,
     on_board_now: 0,
     last_active_year: 2020,
     do_not_contact: 0,
@@ -30,6 +32,7 @@ const people: MarbleRow[] = [
     name: 'Person C',
     stage: 'class',
     serving_now: 0,
+    staff_led: 0,
     on_board_now: 0,
     last_active_year: 2026,
     do_not_contact: 1,
@@ -39,6 +42,7 @@ const people: MarbleRow[] = [
     name: 'Person D',
     stage: 'activity',
     serving_now: 1,
+    staff_led: 0,
     on_board_now: 0,
     last_active_year: 2026,
     do_not_contact: 0,
@@ -83,9 +87,9 @@ describe('MarbleFunnel', () => {
     await settle();
     const img = container.querySelector('canvas[role="img"]') as HTMLCanvasElement;
     expect(img.getAttribute('aria-label')).toContain('1 supporters, 1 attendees, 0 volunteers');
-    expect(img.getAttribute('aria-label')).toContain('Service branch: 1 serving now');
+    expect(img.getAttribute('aria-label')).toContain('Service branch: 0 event staff, 1 serving now');
     expect(container.textContent).toContain('Teaching');
-    expect(container.textContent).toContain('Ring: serving, and has also led');
+    expect(container.textContent).toContain('Ring: serving or event staff, and has also led');
   });
 
   it('names a marble on hover, opens it on click, and jumps to a lane when a chamber is clicked', async () => {
@@ -218,10 +222,10 @@ describe('MarbleFunnel', () => {
     await settle(10);
     expect(made.length).toBe(90);
     for (const { collisionFilter, position } of made) {
-      const chamber = Math.log2((collisionFilter.category as number) / 256);
+      const chamber = Math.log2((collisionFilter.category as number) / 512);
       const { x, y } = position;
-      if (chamber === 5)
-        expect(x > 326 && y > 720 && y < 940).toBe(true); // serving: right
+      if (chamber >= 5)
+        expect(x > 326 && y > 720 && y < 940).toBe(true); // event staff and serving: right
       else if (chamber >= 3)
         expect(x < 314 && y > 720 && y < 940).toBe(true); // teaching: left
       else expect(y).toBeLessThan(600); // the trunk

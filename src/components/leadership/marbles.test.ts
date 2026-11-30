@@ -32,6 +32,7 @@ const row = (over: Partial<MarbleRow> = {}): MarbleRow => ({
   name: 'Person A',
   stage: 'attendee',
   serving_now: 0,
+  staff_led: 0,
   on_board_now: 0,
   last_active_year: 2026,
   do_not_contact: 0,
@@ -53,8 +54,28 @@ describe('place', () => {
     expect(place(row({ stage: 'attendee', serving_now: 1 }), 2026)?.alsoLed).toBe(false);
     expect(place(row({ stage: null, serving_now: 2 }), 2026)).toMatchObject({ chamber: 'serving', alsoLed: false });
   });
-  it('gives no marble to someone with no stage and no service', () => {
+  it('puts event staff in their own chamber on the service side, ringed if they have also led', () => {
+    expect(place(row({ stage: 'volunteer', staff_led: 2 }), 2026)).toMatchObject({
+      chamber: 'staff',
+      branch: 'service',
+      alsoLed: false,
+    });
+    expect(place(row({ stage: 'class', staff_led: 1 }), 2026)).toMatchObject({ chamber: 'staff', alsoLed: true });
+    // A registrar with no other record still gets a marble.
+    expect(place(row({ stage: null, staff_led: 1 }), 2026)).toMatchObject({ chamber: 'staff' });
+  });
+  it('lets serving win over staff, since a marble can only be in one place', () => {
+    expect(place(row({ stage: 'volunteer', staff_led: 3, serving_now: 1 }), 2026)?.chamber).toBe('serving');
+  });
+  it('gives no marble to someone with no stage, no service, and no staff role', () => {
     expect(place(row({ stage: null }), 2026)).toBeNull();
+  });
+  it('never lets a floor and a marble share a collision bit', () => {
+    const floors = CHAMBERS.reduce((m, c) => m | floorCategory(c), 0);
+    const marbles = CHAMBERS.reduce((m, c) => m | marbleCategory(c), 0);
+    expect(floors & marbles).toBe(0);
+    expect((floors | marbles) & CAT.wall).toBe(0);
+    expect(Math.max(floors, marbles)).toBeLessThanOrEqual(0xffff);
   });
   it('marks recent and do-not-contact people', () => {
     expect(place(row({ last_active_year: 2025 }), 2026)?.recent).toBe(true);
@@ -66,7 +87,15 @@ describe('place', () => {
 
 describe('the funnel', () => {
   it('has a trunk of three chambers that splits into two branches', () => {
-    expect(CHAMBERS.map((c) => BRANCH_OF[c])).toEqual(['trunk', 'trunk', 'trunk', 'teaching', 'teaching', 'service']);
+    expect(CHAMBERS.map((c) => BRANCH_OF[c])).toEqual([
+      'trunk',
+      'trunk',
+      'trunk',
+      'teaching',
+      'teaching',
+      'service',
+      'service',
+    ]);
     const trunk = ROOMS.slice(0, 3);
     // Each chamber is narrower than the one above, and each room sits on the gate of the one before.
     for (let i = 1; i < trunk.length; i++) {
@@ -74,7 +103,7 @@ describe('the funnel', () => {
       expect(trunk[i].y0).toBe(trunk[i - 1].floor);
     }
     // The two channels sit side by side, with the teaching one on the left.
-    const [activity, , serving] = [ROOMS[3], ROOMS[4], ROOMS[5]];
+    const [activity, , serving] = [ROOMS[3], ROOMS[4], ROOMS[6]];
     expect(activity.x1).toBeLessThan(serving.x0);
   });
 
@@ -85,7 +114,7 @@ describe('the funnel', () => {
     const counts = tally(placed);
     expect(counts).toMatchObject({ attendee: 1, class: 1, serving: 1, supporter: 0 });
     expect(summary(counts)).toBe(
-      'Marble funnel. Trunk: 0 supporters, 1 attendees, 0 volunteers. Teaching branch: 0 lead an activity, 1 lead a class. Service branch: 1 serving now.'
+      'Marble funnel. Trunk: 0 supporters, 1 attendees, 0 volunteers. Teaching branch: 0 lead an activity, 1 lead a class. Service branch: 0 event staff, 1 serving now.'
     );
   });
 
@@ -202,7 +231,8 @@ describe('the funnel', () => {
   it('finds the chamber under a point', () => {
     expect(roomAt(300, 100)?.chamber).toBe('supporter');
     expect(roomAt(100, 770)?.chamber).toBe('activity');
-    expect(roomAt(450, 800)?.chamber).toBe('serving');
+    expect(roomAt(450, 780)?.chamber).toBe('staff');
+    expect(roomAt(450, 900)?.chamber).toBe('serving');
     expect(roomAt(320, 600)).toBeNull();
   });
 });

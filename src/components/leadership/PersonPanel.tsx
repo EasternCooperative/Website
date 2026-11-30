@@ -16,7 +16,7 @@ import {
 } from './forms';
 import { Icon, PersonTags, RoleCounts, RoleMark, TONES } from './marks';
 import {
-  ROLE_LABELS,
+  roleLabel,
   eventLabel,
   formatTerm,
   STATUSES,
@@ -425,9 +425,13 @@ export default function PersonPanel({ data, person, onChanged, onClose, goTo }: 
                             <span>
                               <span className="font-medium">{activity.name}</span>{' '}
                               <span className="text-muted">
-                                {ROLE_LABELS[role.leadership_type]}, {activity.type}
+                                {roleLabel(role.leadership_type, activity.scope)}, {activity.type}
                                 {activity.subtype ? ` (${activity.subtype})` : ''}
-                                {activity.scope === 'activity' ? ', activity' : ''}
+                                {activity.scope === 'activity'
+                                  ? ', activity'
+                                  : activity.scope === 'staff'
+                                    ? ', staff'
+                                    : ''}
                               </span>
                               <Companions data={data} role={role} />
                               {role.how_it_went && <span className="block text-xs">{role.how_it_went}</span>}

@@ -114,7 +114,7 @@ function History({ c, type }: { c: Candidate; type: string }) {
           <li key={h.title}>
             <span className="font-medium">{h.title}</span>{' '}
             <span className="text-xs text-muted">
-              {h.scope === 'class' ? 'class' : 'activity'}
+              {h.scope}
               {(all || !typed) && ` · ${h.type}`} · {when(h)}, last in {h.last}
             </span>
           </li>
@@ -180,6 +180,9 @@ function CandidateCard({
       <p className="mt-2 text-sm text-muted">
         {why.length ? why.join(' · ') : type ? `No history with ${type} yet.` : 'No history to show yet.'}
       </p>
+      {c.staffNote && (
+        <p className="text-xs text-muted">{c.staffNote}. A small plus when people are otherwise alike.</p>
+      )}
       <History c={c} type={type} />
       {c.declinedElsewhere.length > 0 && (
         <p className="text-xs text-muted">

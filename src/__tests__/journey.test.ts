@@ -134,7 +134,16 @@ describe('marbles', () => {
     const bo = body.people.find((p: { name: string }) => p.name === 'Bo Board');
     expect(bo).toMatchObject({ stage: 'attendee', serving_now: 1, on_board_now: 1 });
     expect(Object.keys(bo).sort()).toEqual(
-      ['do_not_contact', 'last_active_year', 'name', 'on_board_now', 'person_id', 'serving_now', 'stage'].sort()
+      [
+        'do_not_contact',
+        'last_active_year',
+        'name',
+        'on_board_now',
+        'person_id',
+        'serving_now',
+        'staff_led',
+        'stage',
+      ].sort()
     );
     expect(names((await get('journey/marbles?q=ann')).body.people)).toEqual(['Ann Attendee']);
     db.raw.exec("INSERT INTO outreach (person_id, goal, status) VALUES (2, 'invite_back', 'do_not_contact')");
@@ -183,5 +192,76 @@ describe('plans', () => {
     expect((await get('journey/x')).status).toBe(404);
     expect((await call('journey/x', { method: 'PUT', body: '{}' })).status).toBe(404);
     expect((await call('journey/2', { method: 'POST', body: '{}' })).status).toBe(404);
+  });
+});
+
+describe('event staff', () => {
+  beforeEach(() => {
+    db.raw.exec(`
+      INSERT INTO person (id, name, status) VALUES (20, 'Reg Istrar', 'active'), (21, 'Sid Sidekick', 'active');
+      INSERT INTO activity (id, name, scope, type) VALUES (20, 'Registrar', 'staff', 'Registration');
+      INSERT INTO role (person_id, activity_id, event_id, leadership_type) VALUES
+        (20, 20, 1, 'solo'), (20, 20, 2, 'solo'), (21, 20, 2, 'assisting'),
+        (5, 20, 2, 'partner');
+    `);
+  });
+
+  it('puts someone who ran a staff role in the staff lane and at least at Volunteer, with no other record', async () => {
+    const { body } = await get('journey');
+    expect(names(body.columns.staff.people).sort()).toEqual(['Cleo Class', 'Reg Istrar']);
+    expect(body.funnel).toMatchObject({ staff: 2 });
+    const reg = body.columns.volunteer.people.find((p: Row) => p.name === 'Reg Istrar');
+    expect(reg).toMatchObject({ stage: 'volunteer', staff_led: 2, first_staff_year: 2024, first_volunteer_year: 2024 });
+  });
+
+  it('counts an assistant on staff as having volunteered, not as staff', async () => {
+    const { body } = await get('journey');
+    expect(names(body.columns.staff.people)).not.toContain('Sid Sidekick');
+    expect(names(body.columns.volunteer.people)).toContain('Sid Sidekick');
+  });
+
+  it('never counts a staff role as leading a class or an activity', async () => {
+    const { body } = await get('journey');
+    const cleo = body.columns.class.people.find((p: Row) => p.name === 'Cleo Class');
+    expect(cleo).toMatchObject({ classes_led: 1, activities_led: 1, staff_led: 1 });
+    expect(body.funnel).toMatchObject({ activity: 2, class: 1 });
+    expect((await get('journey?stage=staff&q=reg')).body.people).toHaveLength(1);
+  });
+
+  it('counts who first reached staff in a year', async () => {
+    expect((await get('journey?year=2024')).body.funnel).toMatchObject({ staff_new: 1 });
+    expect((await get('journey?year=2025')).body.funnel).toMatchObject({ staff_new: 1 }); // Cleo, 2025
+  });
+
+  it('gives a staff-only person a marble, and exposes the staff count', async () => {
+    const { body } = await get('journey/marbles');
+    const reg = body.people.find((p: Row) => p.name === 'Reg Istrar');
+    expect(reg).toMatchObject({ staff_led: 2, serving_now: 0 });
+  });
+
+  it('keeps staff roles out of roles_led in the engagement lists', async () => {
+    const row = db.raw
+      .prepare('SELECT roles_led, roles_total, staff_roles, last_led_year FROM person_engagement WHERE person_id = 5')
+      .get();
+    expect(row).toMatchObject({ roles_led: 2, roles_total: 3, staff_roles: 1, last_led_year: 2025 });
+    const reg = db.raw
+      .prepare('SELECT roles_led, staff_roles, last_led_year FROM person_engagement WHERE person_id = 20')
+      .get();
+    expect(reg).toMatchObject({ roles_led: 0, staff_roles: 2, last_led_year: null });
+  });
+
+  it('keeps staff types apart from teaching types, in the data and when creating activities', async () => {
+    const post = (body: unknown) => call('activity', { method: 'POST', body: JSON.stringify(body) });
+    const { body } = await get('bootstrap');
+    expect(body.staffTypes).toEqual(expect.arrayContaining(['Registration', 'Coordination', 'Business']));
+    expect(body.activityTypes).not.toContain('Registration');
+    expect(body.activityTypes).toContain('Games');
+
+    expect((await post({ name: 'Greeter', scope: 'staff', type: 'Games' })).status).toBe(400);
+    expect((await post({ name: 'Square dance', scope: 'class', type: 'Registration' })).status).toBe(400);
+    expect((await post({ name: 'Greeter', scope: 'staff', type: 'Hospitality' })).status).toBe(201);
+    const again = (await get('bootstrap')).body;
+    expect(again.staffTypes).toContain('Hospitality');
+    expect(again.activityTypes).not.toContain('Hospitality');
   });
 });

@@ -549,3 +549,48 @@ describe('what someone has led', () => {
     ).toEqual(['Tag']);
   });
 });
+
+describe('event staff in the finder', () => {
+  const base = { ...data };
+  const withStaff = (extra: Role[]): Data => ({
+    ...base,
+    activities: [
+      ...base.activities,
+      { id: 99, name: 'Registrar', scope: 'staff', type: 'Registration', subtype: null },
+    ],
+    roles: [...base.roles, ...extra],
+  });
+  const brief: Brief = { venue: null, date: null, type: 'Games' };
+  const total = (d: Data, id: number, b: Brief = brief) =>
+    candidatesFor(d, b, DEFAULT_STAFF_WEIGHTS, { ...DEFAULT_STAFF_FILTERS, showEveryone: true }, '2026-06-01').find(
+      (c) => c.person.id === id
+    )!;
+
+  it('is a small plus when people are otherwise alike, and never more than three points', () => {
+    const plain = total(data, 2);
+    const staffed = total(withStaff([1, 2, 3, 4, 5, 6].map((n) => role(900 + n, 2, 99, 1))), 2);
+    expect(staffed.total).toBeGreaterThan(plain.total);
+    expect(staffed.total - plain.total).toBeLessThanOrEqual(3);
+    expect(staffed.staffNote).toBe('Staffed 6 event roles');
+    expect(plain.staffNote).toBe('');
+  });
+
+  it('never counts as experience in the type being staffed', () => {
+    const staffed = total(withStaff([role(901, 2, 99, 1)]), 2);
+    expect(staffed.experience).toBe(total(data, 2).experience);
+  });
+
+  it('does not let a staff role stand in for history when a type is searched', () => {
+    const only = withStaff([role(901, 7, 99, 1)]);
+    const out = candidatesFor(only, brief, DEFAULT_STAFF_WEIGHTS, DEFAULT_STAFF_FILTERS, '2026-06-01');
+    expect(out.find((c) => c.person.id === 7)).toBeUndefined();
+  });
+
+  it('counts for less than leading when no type is chosen', () => {
+    const open: Brief = { venue: null, date: null, type: '' };
+    const staffOnly = total(withStaff([1, 2, 3, 4, 5, 6].map((n) => role(900 + n, 7, 99, 1))), 7, open);
+    const lead = total(data, 2, open);
+    expect(staffOnly.experience).toBe(0);
+    expect(lead.experience).toBeGreaterThan(0);
+  });
+});

@@ -66,6 +66,8 @@ export interface Candidate {
   /** "Ottsville, PA", when their location is known. */
   place: string | null;
   experience: number;
+  /** Event staff roles, in words, when there are any. Worth at most STAFF_BONUS_MAX points. */
+  staffNote: string;
   ledHere: number;
   mentor: boolean;
 }
@@ -123,6 +125,15 @@ export const slotLabel = (b: Brief): string => b.type;
 const ACTIVITY_WEIGHT = 0.5;
 
 const LED = new Set(['solo', 'partner']);
+
+/**
+ * Event staff roles (registrar, coordinator, and so on) show someone is invested in the
+ * organization, so they break ties between people who are otherwise alike. They never count
+ * as experience in a class or activity, and they add at most this many points out of 100,
+ * after the segments are weighed, so a search with fewer segments does not inflate them.
+ */
+export const STAFF_BONUS_MAX = 3;
+const staffBonus = (points: number): number => STAFF_BONUS_MAX * diminishing(points, 4);
 
 /** A score that keeps rising with every extra time, but with less and less to gain. */
 const diminishing = (n: number, scale: number) => 1 - Math.exp(-n / scale);
@@ -220,10 +231,18 @@ export function candidatesFor(
     let lastLed = 0;
     let ledHere = 0;
     let timing = 0;
+    let staffPoints = 0;
+    let staffRoles = 0;
     for (const r of roles) {
       const a = activities.get(r.activity_id);
       const e = events.get(r.event_id);
       if (!a || !e) continue;
+      // Staff roles are not experience in what is being staffed, whatever is searched for.
+      if (a.scope === 'staff') {
+        staffRoles++;
+        staffPoints += LED.has(r.leadership_type) ? 1 : 0.5;
+        continue;
+      }
       if (hasType && a.type !== brief.type) continue;
       const weight = a.scope === 'activity' ? ACTIVITY_WEIGHT : 1;
       if (LED.has(r.leadership_type)) {
@@ -290,7 +309,8 @@ export function candidatesFor(
     ];
     const segments = all.filter((x): x is Segment => x !== null);
     const sum = segments.reduce((n, x) => n + weights[x.key], 0) || 1;
-    const total = Math.round((segments.reduce((n, s) => n + s.value * weights[s.key], 0) / sum) * 100);
+    const base = (segments.reduce((n, s) => n + s.value * weights[s.key], 0) / sum) * 100;
+    const total = Math.min(100, Math.round(base + staffBonus(staffPoints)));
     const lastContact = outreach
       .filter((o) => o.person_id === person.id && o.contacted_on && o.contacted_on >= recent)
       .map((o) => o.contacted_on as string)
@@ -306,6 +326,7 @@ export function candidatesFor(
       unavailable,
       lastContacted: lastContact ?? null,
       experience: points,
+      staffNote: staffRoles ? `Staffed ${plural(staffRoles, 'event role', 'event roles')}` : '',
       ledHere,
       mentor: !!person.mentor,
       expert,

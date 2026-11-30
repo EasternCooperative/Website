@@ -2,7 +2,7 @@ import { STEP_YEARS, TARGET_LABELS, type JourneyRow } from './model';
 
 /**
  * Where one person is on the path: attended, volunteered, led an activity, led a class,
- * each with the year it first happened, plus serving on a committee or the board and the
+ * each with the year it first happened, plus event staff, serving on a committee or the board, and the
  * step they are aiming for. A filled dot is reached, a ring is not yet, a dashed ring is the
  * target. The words carry the meaning, so it reads without color.
  */
@@ -14,6 +14,12 @@ export default function JourneyStrip({ row }: { row: JourneyRow }) {
       year: row[s.key] as number | null,
       reached: row[s.key] !== null,
     })),
+    {
+      id: 'staff',
+      label: 'Event staff',
+      year: row.first_staff_year,
+      reached: row.staff_led > 0,
+    },
     {
       id: 'serving',
       label: row.on_board_now ? 'On the board' : 'Serving',
