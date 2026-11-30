@@ -113,11 +113,7 @@ export default function DuplicatesView({ onChanged }: { onChanged: () => Promise
 
   return (
     <div className="mt-6 max-w-3xl">
-      <p className="text-sm text-muted">
-        People who may be one person, from a shared email address or a similar name. Choose which record to keep. Its
-        history, and the other record&apos;s, end up together, and the other name is remembered so future imports still
-        match.
-      </p>
+      <p className="text-sm text-muted">Possible duplicates. Pick the record to keep; histories merge.</p>
       <ErrorNote message={error} />
       {pairs && pairs.length === 0 && <p className="mt-4">No likely duplicates.</p>}
       <ul className="mt-4 space-y-3">

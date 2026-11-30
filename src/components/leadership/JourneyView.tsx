@@ -316,69 +316,28 @@ export default function JourneyView({
       open={selectedId !== null}
       list={
         <div>
-          <details className="mb-3 max-w-prose text-sm text-muted">
-            <summary className="w-fit cursor-pointer select-none hover:text-default">How this works</summary>
-            <p className="mt-2">
-              Each person sits at the furthest step their records show. Serving on a committee or the board is its own
-              lane, since it does not need leading first. Set a target and a next step to plan where someone could go.
-            </p>
-            {mode === 'marbles' && (
-              <p className="mt-2">
-                Each marble is a person. The funnel splits below Volunteer: teaching (activities and classes) one way,
-                service (committee or board) the other. Someone serving now goes down the service side even if they have
-                also led. The filters below apply here too.
-              </p>
-            )}
-          </details>
           <ErrorNote message={error} />
           {!board && !error && <p className="text-sm text-muted">Loading…</p>}
           {board && (
             <>
-              <div role="group" aria-label="Funnel view" className="mb-2 flex gap-1">
-                {(['bars', 'marbles'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={mode === m}
-                    onClick={() => setMode(m)}
-                    className={`rounded-full border px-3 py-1 text-sm ${
-                      mode === m
-                        ? 'border-transparent bg-(--aw-color-primary-strong) text-white'
-                        : 'border-gray-300 text-muted hover:text-default dark:border-gray-600'
-                    }`}
-                  >
-                    {m === 'bars' ? 'Bars' : 'Funnel'}
-                  </button>
-                ))}
-              </div>
-              {mode === 'bars' && (
-                <Funnel
-                  funnel={board.funnel}
-                  year={year}
-                  years={years}
-                  onYear={setYear}
-                  active={active}
-                  onPick={pick}
-                />
-              )}
-              {mode === 'marbles' && (
-                <section
-                  aria-label="Marble funnel"
-                  className="mb-5 rounded-xl border border-gray-200 p-4 dark:border-gray-700"
-                >
-                  {!marbles && <p className="text-sm text-muted">Loading…</p>}
-                  {marbles && (
-                    <MarbleFunnel
-                      people={marbles}
-                      thisYear={board.thisYear}
-                      selectedId={selectedId}
-                      onSelect={onSelect}
-                      onPickLane={(lane) => pick(lane)}
-                    />
-                  )}
-                </section>
-              )}
-              <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <div role="group" aria-label="Funnel view" className="flex gap-1">
+                  {(['bars', 'marbles'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={mode === m}
+                      onClick={() => setMode(m)}
+                      className={`rounded-full border px-3 py-1 text-sm ${
+                        mode === m
+                          ? 'border-transparent bg-(--aw-color-primary-strong) text-white'
+                          : 'border-gray-300 text-muted hover:text-default dark:border-gray-600'
+                      }`}
+                    >
+                      {m === 'bars' ? 'Bars' : 'Funnel'}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="search"
                   value={q}
@@ -402,7 +361,51 @@ export default function JourneyView({
                     {t.label}
                   </button>
                 ))}
+                <details className="relative ml-auto text-sm text-muted">
+                  <summary className="w-fit cursor-pointer select-none hover:text-default">How this works</summary>
+                  <div className="absolute right-0 z-10 mt-1 w-80 max-w-[85vw] rounded-xl border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    <p>
+                      Each person sits at the furthest step their records show. Serving on a committee or the board is
+                      its own lane, since it does not need leading first. Set a target and a next step to plan where
+                      someone could go.
+                    </p>
+                    {mode === 'marbles' && (
+                      <p className="mt-2">
+                        Each marble is a person. The funnel splits below Volunteer: teaching one way, service the other.
+                        Someone serving now goes down the service side even if they have also led. The filters apply
+                        here too.
+                      </p>
+                    )}
+                  </div>
+                </details>
               </div>
+              {mode === 'bars' && (
+                <Funnel
+                  funnel={board.funnel}
+                  year={year}
+                  years={years}
+                  onYear={setYear}
+                  active={active}
+                  onPick={pick}
+                />
+              )}
+              {mode === 'marbles' && (
+                <section
+                  aria-label="Marble funnel"
+                  className="mb-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700"
+                >
+                  {!marbles && <p className="text-sm text-muted">Loading…</p>}
+                  {marbles && (
+                    <MarbleFunnel
+                      people={marbles}
+                      thisYear={board.thisYear}
+                      selectedId={selectedId}
+                      onSelect={onSelect}
+                      onPickLane={(lane) => pick(lane)}
+                    />
+                  )}
+                </section>
+              )}
               <div className="flex gap-3 overflow-x-auto pb-3">
                 {LANES.map((lane) => {
                   const col = board.columns[lane.id];

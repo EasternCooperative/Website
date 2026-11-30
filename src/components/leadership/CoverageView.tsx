@@ -87,10 +87,7 @@ export default function CoverageView({
         className="mb-5 rounded-xl border border-gray-200 p-3 text-sm dark:border-gray-700"
       >
         <h2 className="font-heading text-heading text-lg">Event coverage</h2>
-        <p className="mt-1 max-w-prose text-muted">
-          Nothing has been offered yet. Once leaders&rsquo; offers from the call for leaders are loaded, this shows
-          which types an event has leaders for and which it does not.
-        </p>
+        <p className="mt-1 max-w-prose text-muted">Nothing has been offered yet.</p>
       </section>
     );
   }
@@ -103,10 +100,6 @@ export default function CoverageView({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="font-heading text-heading text-lg">Event coverage</h2>
-          <p className="max-w-prose text-xs text-muted">
-            What leaders offered, by type. The records are shown as facts, in order of experience. Nothing is judged for
-            you.
-          </p>
         </div>
         <label className="block">
           <span className="mb-1 block text-muted">Event</span>

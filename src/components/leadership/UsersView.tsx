@@ -137,10 +137,7 @@ export default function UsersView({ me }: { me: string }) {
       list={
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-prose text-sm text-muted">
-              Only people on this list can open the tracker. Finance sees exact donation amounts; everyone else sees
-              giving as a broad tier.
-            </p>
+            <p className="max-w-prose text-sm text-muted">Only people listed here can open the tracker.</p>
             <button type="button" onClick={() => setSel('new')} className={secondaryBtn}>
               Add someone
             </button>
