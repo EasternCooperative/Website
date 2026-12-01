@@ -14,9 +14,9 @@ export const primaryBtn =
 export const secondaryBtn =
   'rounded-full border border-primary px-4 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-40 disabled:hover:bg-transparent';
 export const linkBtn =
-  'text-sm text-muted underline decoration-gray-400 underline-offset-2 hover:text-default hover:decoration-current disabled:opacity-40 dark:decoration-gray-500';
+  'rounded-full border border-gray-300 px-3 py-1 text-sm text-default hover:border-gray-400 hover:bg-[color-mix(in_srgb,var(--aw-color-text-default)_8%,transparent)] disabled:opacity-40 disabled:hover:bg-transparent dark:border-gray-600 dark:hover:border-gray-500';
 export const dangerLink =
-  'text-sm text-muted underline decoration-gray-400 underline-offset-2 hover:text-red-700 hover:decoration-current dark:decoration-gray-500 dark:hover:text-red-300';
+  'rounded-full border border-gray-300 px-3 py-1 text-sm text-default hover:border-red-600 hover:bg-red-600/10 hover:text-red-700 disabled:opacity-40 dark:border-gray-600 dark:hover:border-red-400 dark:hover:text-red-300';
 export const tabCls = (on: boolean) =>
   `-mb-px rounded-t-md border-b-2 px-4 py-2 text-sm font-medium ${
     on
