@@ -99,7 +99,7 @@ export default function Dashboard({
       key={key}
       scope="col"
       aria-sort={ariaSort(key)}
-      className={`sticky top-0 bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold ${extra}`}
+      className={`bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold ${extra}`}
     >
       <button
         type="button"
@@ -192,7 +192,7 @@ export default function Dashboard({
         </p>
       </div>
 
-      <div className="relative max-h-[calc(100dvh-8rem)] overflow-auto rounded-xl border border-gray-200 dark:border-gray-700">
+      <div className="relative overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
@@ -202,7 +202,7 @@ export default function Dashboard({
               {header('recent', 'Last led')}
               <th
                 scope="col"
-                className="sticky top-0 z-10 min-w-[14rem] bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold"
+                className="min-w-[14rem] bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold"
               >
                 Latest “ready for”
               </th>

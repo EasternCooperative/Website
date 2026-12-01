@@ -171,7 +171,7 @@ export function PanelFrame({
   return (
     <aside
       aria-label={label}
-      className="fixed inset-0 z-50 overflow-y-auto bg-page p-4 sm:p-5 lg:static lg:z-auto lg:max-h-[calc(100dvh-2rem)] lg:rounded-xl lg:border lg:border-gray-200 lg:dark:border-gray-700"
+      className="fixed inset-0 z-50 overflow-y-auto bg-page p-4 sm:p-5 lg:static lg:z-auto lg:overflow-visible lg:rounded-xl lg:border lg:border-gray-200 lg:dark:border-gray-700"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -203,7 +203,7 @@ export function Split({ open, list, panel }: { open: boolean; list: ReactNode; p
   return (
     <div className={open ? 'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_26rem]' : ''}>
       {list}
-      {open && <div className="lg:sticky lg:top-20">{panel}</div>}
+      {open && <div>{panel}</div>}
     </div>
   );
 }

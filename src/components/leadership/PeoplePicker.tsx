@@ -30,7 +30,7 @@ export default function PeoplePicker({
         onChange={(e) => setQuery(e.target.value)}
         className={`${inputCls} mb-1.5`}
       />
-      <ul className="max-h-48 overflow-y-auto rounded-lg border border-gray-300 dark:border-gray-600">
+      <ul className="rounded-lg border border-gray-300 dark:border-gray-600">
         {shown.map((p) => (
           <li key={p.id}>
             <label className={`flex cursor-pointer items-center gap-2 px-2.5 py-1 text-sm ${surfaceHover}`}>
