@@ -148,6 +148,21 @@ describe('candidatesFor', () => {
     );
   });
 
+  it('weighs an evening program between a class and an activity', () => {
+    const asScope = (scope: 'class' | 'program' | 'activity') => ({
+      ...data,
+      activities: data.activities.map((x) => (x.id === 1 ? { ...x, scope } : x)),
+      roles: [role(3, 1, 1, 3)],
+    });
+    const value = (scope: 'class' | 'program' | 'activity') =>
+      candidatesFor(asScope(scope), brief, DEFAULT_STAFF_WEIGHTS, everyone, '2026-11-20')
+        .find((c) => c.person.name === 'Ana Expert')!
+        .segments.find((x) => x.key === 'experience')!.value;
+    expect(value('program')).toBeCloseTo(1 - Math.exp(-0.75 / 6), 5);
+    expect(value('class')).toBeGreaterThan(value('program'));
+    expect(value('program')).toBeGreaterThan(value('activity'));
+  });
+
   it('explains experience in words, counting helping at half and a specific activity extra', () => {
     const ana = seg('Ana Expert', 'experience');
     expect(ana.detail).toBe('Led Games 3 times, last in 2026');

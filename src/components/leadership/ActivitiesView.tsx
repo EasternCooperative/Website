@@ -25,6 +25,7 @@ interface Props {
 
 const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
   { value: 'class', label: 'Class' },
+  { value: 'program', label: 'Program' },
   { value: 'activity', label: 'Activity' },
   { value: 'staff', label: 'Staff role' },
 ];

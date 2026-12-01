@@ -3,7 +3,7 @@
 // computes a "ready" score. Readiness is a human judgment recorded as notes.
 
 export type LeadershipType = 'solo' | 'partner' | 'assisting';
-export type Scope = 'class' | 'activity' | 'staff';
+export type Scope = 'class' | 'program' | 'activity' | 'staff';
 // Whether someone is available to LEAD. Mentoring is a separate yes/no on Person.
 export type Status = 'active' | 'hiatus' | 'inactive';
 
@@ -190,6 +190,7 @@ export interface Data {
 export type Counts = Record<LeadershipType, number>;
 export interface Cell {
   class: Counts;
+  program: Counts;
   activity: Counts;
   staff: Counts;
   total: number;
@@ -205,7 +206,13 @@ export interface PersonRow {
 }
 
 const emptyCounts = (): Counts => ({ solo: 0, partner: 0, assisting: 0 });
-const emptyCell = (): Cell => ({ class: emptyCounts(), activity: emptyCounts(), staff: emptyCounts(), total: 0 });
+const emptyCell = (): Cell => ({
+  class: emptyCounts(),
+  program: emptyCounts(),
+  activity: emptyCounts(),
+  staff: emptyCounts(),
+  total: 0,
+});
 
 /** One row per person: counts of roles by activity type, split by scope and role. */
 export function buildRows(data: Data): PersonRow[] {
@@ -252,7 +259,12 @@ export const STAFF_ROLE_LABELS: Record<LeadershipType, string> = {
 };
 export const roleLabel = (type: LeadershipType, scope: Scope | undefined): string =>
   scope === 'staff' ? STAFF_ROLE_LABELS[type] : ROLE_LABELS[type];
-export const SCOPE_NAMES: Record<Scope, string> = { class: 'Class', activity: 'Activity', staff: 'Staff' };
+export const SCOPE_NAMES: Record<Scope, string> = {
+  class: 'Class',
+  program: 'Program',
+  activity: 'Activity',
+  staff: 'Staff',
+};
 
 /** "2 solo, 1 assisting", omitting zeros. Used for screen readers and tooltips. */
 export function describeCounts(counts: Counts): string {
@@ -275,13 +287,13 @@ export type ScopeFilter = 'all' | Scope;
 /** A cell's counts for the chosen scope, with their total. */
 export function scopedCounts(cell: Cell | undefined, scope: ScopeFilter): { counts: Counts; total: number } {
   if (!cell) return { counts: emptyCounts(), total: 0 };
-  // "all" means leading: classes and activities, never staff.
+  // "all" means leading: classes, programs, and activities, never staff.
   const counts =
     scope === 'all'
       ? {
-          solo: cell.class.solo + cell.activity.solo,
-          partner: cell.class.partner + cell.activity.partner,
-          assisting: cell.class.assisting + cell.activity.assisting,
+          solo: cell.class.solo + cell.program.solo + cell.activity.solo,
+          partner: cell.class.partner + cell.program.partner + cell.activity.partner,
+          assisting: cell.class.assisting + cell.program.assisting + cell.activity.assisting,
         }
       : cell[scope];
   return { counts, total: counts.solo + counts.partner + counts.assisting };
