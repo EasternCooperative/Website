@@ -212,7 +212,7 @@ export default function GenerateStep({
             Preview the block ({timeslots.length} timeslot{timeslots.length === 1 ? '' : 's'}, {roomRows.length} room
             {roomRows.length === 1 ? '' : 's'})
           </summary>
-          <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-gray-50 p-4 text-xs text-default dark:bg-gray-950">
+          <pre className="mt-3 overflow-x-auto rounded-lg bg-gray-50 p-4 text-xs text-default dark:bg-gray-950">
             {yaml}
           </pre>
         </details>
