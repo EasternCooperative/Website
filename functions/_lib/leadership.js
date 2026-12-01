@@ -2,7 +2,7 @@
 // can be tested with a stub. All SQL is parameterized; every table soft-deletes.
 
 const STATUSES = ['active', 'hiatus', 'inactive'];
-const SCOPES = ['class', 'activity', 'staff'];
+const SCOPES = ['class', 'program', 'activity', 'staff'];
 const EVENT_TYPES = ['extended', 'one_day', 'weekend'];
 const LEADERSHIP_TYPES = ['solo', 'partner', 'assisting'];
 const NOTE_KINDS = ['note', 'ready'];

@@ -21,6 +21,7 @@ const SHADE = ['', 'bg-primary/10', 'bg-primary/20', 'bg-primary/35'] as const;
 const SCOPES: { value: ScopeFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'class', label: 'Classes' },
+  { value: 'program', label: 'Programs' },
   { value: 'activity', label: 'Activities' },
   { value: 'staff', label: 'Staff' },
 ];

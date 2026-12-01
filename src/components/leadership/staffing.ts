@@ -121,7 +121,11 @@ export const text = (v: string | null | undefined): string => v ?? '';
 
 export const slotLabel = (b: Brief): string => b.type;
 
-/** Activities count for half of what a class does, whether someone led or helped. */
+/**
+ * Weight of a role, relative to a class, whether someone led or helped. An evening program or
+ * sing is worth three quarters of a class, and an activity half.
+ */
+const PROGRAM_WEIGHT = 0.75;
 const ACTIVITY_WEIGHT = 0.5;
 
 const LED = new Set(['solo', 'partner']);
@@ -244,7 +248,7 @@ export function candidatesFor(
         continue;
       }
       if (hasType && a.type !== brief.type) continue;
-      const weight = a.scope === 'activity' ? ACTIVITY_WEIGHT : 1;
+      const weight = a.scope === 'activity' ? ACTIVITY_WEIGHT : a.scope === 'program' ? PROGRAM_WEIGHT : 1;
       if (LED.has(r.leadership_type)) {
         led++;
         points += weight;
