@@ -14,7 +14,7 @@ export default function PersonJourney({
   personId: number;
   refresh: unknown;
   /** The tracker's roles, so the class and event staff pills can say what is behind them. */
-  data?: Data;
+  data: Data;
   onPlan?: () => void;
 }) {
   const [row, setRow] = useState<JourneyRow | null>(null);
@@ -33,7 +33,7 @@ export default function PersonJourney({
   return (
     <section aria-label="Journey" className="mt-4">
       <p className="text-sm text-muted">{journeyEvidence(row)}</p>
-      <JourneyStrip row={row} details={data ? stepDetails(data, personId) : undefined} />
+      <JourneyStrip row={row} details={stepDetails(data, personId)} />
       {(row.target || row.next_step) && (
         <p className="mt-2 text-sm">
           {row.target && <span className="text-primary">Aiming: {TARGET_LABELS[row.target]}. </span>}

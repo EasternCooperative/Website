@@ -1046,7 +1046,6 @@ export function stepDetails(
       : undefined;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   // Terms of service, newest first: the body, the title if there is one, and the years.
-  const year = (d: string | null) => (d ? d.slice(0, 4) : null);
   const today = new Date().toISOString().slice(0, 10);
   const terms = (data.service ?? [])
     .filter((s) => s.person_id === personId)
@@ -1055,9 +1054,9 @@ export function stepDetails(
     ? {
         heading: plural(terms.length, 'term of service', 'terms of service'),
         lines: terms.slice(0, DETAIL_LINES).map((s) => {
-          const from = year(s.started_on);
-          const to = !s.ended_on || s.ended_on >= today ? 'now' : year(s.ended_on);
-          const when = from ? (from === to ? from : `${from} to ${to}`) : (to ?? 'Undated');
+          const from = s.started_on?.slice(0, 4);
+          const to = !s.ended_on || s.ended_on >= today ? 'now' : s.ended_on.slice(0, 4);
+          const when = !from ? to : from === to ? from : `${from} to ${to}`;
           return `${when}: ${s.body}${s.title ? `, ${s.title}` : ''}`;
         }),
         more: Math.max(0, terms.length - DETAIL_LINES),

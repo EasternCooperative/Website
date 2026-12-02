@@ -138,6 +138,73 @@ describe('stepDetails for serving', () => {
   });
 });
 
+describe('stepDetails for serving, edge cases', () => {
+  const term = (id: number, started_on: string | null, ended_on: string | null, title: string | null = null) => ({
+    id,
+    person_id: 1,
+    body: `Body ${id}`,
+    title,
+    started_on,
+    ended_on,
+    note: null,
+  });
+  it('words a single term, a one-year term, an undated start, and an ended term with no start', () => {
+    const lines = (service: Data['service']) => stepDetails({ ...data, service }, 1).serving!;
+    expect(lines([term(1, '2020-02-01', '2020-11-30')]).heading).toBe('1 term of service');
+    expect(lines([term(1, '2020-02-01', '2020-11-30')]).lines).toEqual(['2020: Body 1']);
+    expect(lines([term(1, null, null)]).lines).toEqual(['now: Body 1']);
+    expect(lines([term(1, null, '2019-05-05')]).lines).toEqual(['2019: Body 1']);
+    expect(lines([term(1, '2018-01-01', '2018-12-31'), term(2, '2018-01-01', '2018-12-31')]).lines[0]).toContain(
+      'Body 2'
+    ); // same start: the later record first
+  });
+
+  it('orders undated terms among dated ones, and treats a future end date as still serving', () => {
+    const d = stepDetails(
+      {
+        ...data,
+        service: [
+          term(1, null, null),
+          term(2, '2021-01-01', '2999-01-01'),
+          term(3, null, null),
+          term(4, null, '2015-01-01'),
+        ],
+      },
+      1
+    ).serving!;
+    expect(d.lines[0]).toBe('2021 to now: Body 2');
+    expect(d.lines).toHaveLength(4);
+  });
+
+  it('copes with a tracker that has no service records at all', () => {
+    const bare: Data = { ...data, service: undefined };
+    expect(stepDetails(bare, 1).serving).toBeUndefined();
+  });
+
+  it('caps a long list of terms and says how many are left', () => {
+    const many = Array.from({ length: 10 }, (_, i) => term(i + 1, `20${10 + i}-01-01`, null));
+    const d = stepDetails({ ...data, service: many }, 1).serving!;
+    expect(d.lines).toHaveLength(8);
+    expect(d.more).toBe(2);
+  });
+
+  it('shows the "and N more" line in the popover, and says Undated for an unknown event', async () => {
+    const role = (id: number, event_id: number) => ({
+      id,
+      person_id: 1,
+      activity_id: 1,
+      event_id,
+      leadership_type: 'solo' as const,
+      how_it_went: null,
+    });
+    const undated = stepDetails({ ...data, roles: [role(1, 99)] }, 1);
+    expect(undated.class!.lines).toEqual(['Undated: Rounds (Music), Solo']);
+    const many = stepDetails({ ...data, roles: Array.from({ length: 10 }, (_, i) => role(100 + i, 1)) }, 1);
+    const { container: c } = await render(<JourneyStrip row={row} details={many} />);
+    expect(c.textContent).toContain('and 2 more');
+  });
+});
+
 describe('JourneyStrip details', () => {
   it('describes the class and event staff pills, reachable by hover or keyboard focus', async () => {
     const { container: c } = await render(<JourneyStrip row={row} details={stepDetails(data, 1)} />);
