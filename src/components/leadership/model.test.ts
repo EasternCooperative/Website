@@ -473,6 +473,38 @@ describe('staff roles in the people table', () => {
     expect(roleLabel('solo', 'coordination')).toBe('Lead');
   });
 
+  it('says what the last staffed year came from, and both when one year had each', () => {
+    const act = (id: number, scope: 'staff' | 'coordination') => ({
+      id,
+      name: `A${id}`,
+      scope,
+      type: scope === 'staff' ? 'Registration' : 'Evening Sing',
+      subtype: null,
+    });
+    const withKinds = (...roles: [number, 'staff' | 'coordination', number][]): Data => ({
+      ...data,
+      activities: [...data.activities, act(70, 'staff'), act(71, 'coordination')],
+      roles: roles.map(([id, scope, event], i) => ({
+        id: 700 + i,
+        person_id: id,
+        activity_id: scope === 'staff' ? 70 : 71,
+        event_id: event,
+        leadership_type: 'solo' as const,
+        how_it_went: null,
+      })),
+    });
+    const [early, late] = [data.events[0], data.events[data.events.length - 1]];
+    const kind = (d: Data) => buildRows(d).find((r) => r.person.id === 1)!.lastStaffKind;
+    expect(kind(withKinds([1, 'staff', early.id]))).toBe('staff');
+    expect(kind(withKinds([1, 'coordination', early.id]))).toBe('coordination');
+    // The later year wins, whichever order the roles come in.
+    expect(kind(withKinds([1, 'staff', early.id], [1, 'coordination', late.id]))).toBe(
+      late.year > early.year ? 'coordination' : 'both'
+    );
+    expect(kind(withKinds([1, 'staff', early.id], [1, 'coordination', early.id]))).toBe('both');
+    expect(kind(data)).toBeNull();
+  });
+
   it('shows someone who has only been staff even when their status is hidden', () => {
     const only: Data = {
       ...staffed,

@@ -839,6 +839,19 @@ describe('event staff', () => {
     expect(columns(c).join('|')).not.toContain('Registration');
   });
 
+  it('colors each year by where it came from: leading in the leading color, staff in blue', async () => {
+    const c = await open();
+    const heads = columns(c);
+    const row = [...c.querySelectorAll('tbody tr')].find((r) =>
+      r.querySelector('th')?.textContent?.includes('Person A')
+    )!;
+    const cells = [...row.querySelectorAll('td')];
+    const led = cells[heads.indexOf('Last led') - 1];
+    const staffed = cells[heads.indexOf('Last staffed') - 1];
+    expect(led.className).toContain('text-primary');
+    expect(staffed.className).toContain('text-sky');
+  });
+
   it('words a staff role as Lead, and says it is staff', async () => {
     const c = await open();
     await openPerson(c, 'Person A');

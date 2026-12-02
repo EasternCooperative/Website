@@ -223,6 +223,8 @@ export interface PersonRow {
   /** Last year of leading a class or activity. Staff years are in lastStaffYear. */
   lastYear: number | null;
   lastStaffYear: number | null;
+  /** Where lastStaffYear came from: staff work, program coordination, or both in the same year. */
+  lastStaffKind: 'staff' | 'coordination' | 'both' | null;
   latestReady: Note | null;
 }
 
@@ -243,7 +245,16 @@ export function buildRows(data: Data): PersonRow[] {
   const rows = new Map<number, PersonRow>(
     data.people.map((person) => [
       person.id,
-      { person, cells: new Map(), total: 0, staffTotal: 0, lastYear: null, lastStaffYear: null, latestReady: null },
+      {
+        person,
+        cells: new Map(),
+        total: 0,
+        staffTotal: 0,
+        lastYear: null,
+        lastStaffYear: null,
+        lastStaffKind: null,
+        latestReady: null,
+      },
     ])
   );
 
@@ -261,7 +272,12 @@ export function buildRows(data: Data): PersonRow[] {
     const year = years.get(role.event_id);
     if (year !== undefined) {
       if (isStaffSide(activity.scope)) {
-        if (row.lastStaffYear === null || year > row.lastStaffYear) row.lastStaffYear = year;
+        // The kind of the latest year, or both when two kinds fall in it.
+        const kind = activity.scope === 'coordination' ? 'coordination' : 'staff';
+        if (row.lastStaffYear === null || year > row.lastStaffYear) {
+          row.lastStaffYear = year;
+          row.lastStaffKind = kind;
+        } else if (year === row.lastStaffYear && row.lastStaffKind !== kind) row.lastStaffKind = 'both';
       } else if (row.lastYear === null || year > row.lastYear) row.lastYear = year;
     }
   }
