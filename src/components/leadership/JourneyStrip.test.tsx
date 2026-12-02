@@ -58,7 +58,27 @@ const data: Data = {
     { id: 6, person_id: 1, activity_id: 5, event_id: 1, leadership_type: 'assisting', how_it_went: null },
   ],
   notes: [],
-  service: [],
+  service: [
+    {
+      id: 1,
+      person_id: 1,
+      body: 'Board of Directors',
+      title: 'Treasurer',
+      started_on: '2022-01-01',
+      ended_on: '2024-12-31',
+      note: null,
+    },
+    {
+      id: 2,
+      person_id: 1,
+      body: 'Programming Committee',
+      title: null,
+      started_on: '2025-03-01',
+      ended_on: null,
+      note: null,
+    },
+    { id: 3, person_id: 2, body: 'Other Committee', title: null, started_on: '2019-01-01', ended_on: null, note: null },
+  ],
   volunteers: [],
   outreach: [],
   activityTypes: ['Music', 'Dancing', 'Games'],
@@ -86,7 +106,12 @@ describe('stepDetails', () => {
   });
 
   it('says nothing for a step with no roles, and caps a long list', () => {
-    expect(stepDetails({ ...data, roles: [] }, 1)).toEqual({ class: undefined, activity: undefined, staff: undefined });
+    expect(stepDetails({ ...data, roles: [], service: [] }, 1)).toEqual({
+      class: undefined,
+      activity: undefined,
+      staff: undefined,
+      serving: undefined,
+    });
     const many = Array.from({ length: 10 }, (_, i) => ({
       id: 100 + i,
       person_id: 1,
@@ -102,6 +127,17 @@ describe('stepDetails', () => {
   });
 });
 
+describe('stepDetails for serving', () => {
+  it('lists the terms of service, newest first, with the years and the title', () => {
+    expect(stepDetails(data, 1).serving).toEqual({
+      heading: '2 terms of service',
+      lines: ['2025 to now: Programming Committee', '2022 to 2024: Board of Directors, Treasurer'],
+      more: 0,
+    });
+    expect(stepDetails({ ...data, service: [] }, 1).serving).toBeUndefined();
+  });
+});
+
 describe('JourneyStrip details', () => {
   it('describes the class and event staff pills, reachable by hover or keyboard focus', async () => {
     const { container: c } = await render(<JourneyStrip row={row} details={stepDetails(data, 1)} />);
@@ -113,6 +149,15 @@ describe('JourneyStrip details', () => {
     const tip = c.querySelector(`#${CSS.escape(pill.getAttribute('aria-describedby')!)}`)!;
     expect(tip.getAttribute('role')).toBe('tooltip');
     expect(tip.textContent).toContain('Led 2 classes');
+  });
+
+  it('describes the serving pill too, once the person has served', async () => {
+    const { container: c } = await render(
+      <JourneyStrip row={{ ...row, service_terms: 2, first_service_year: 2022 }} details={stepDetails(data, 1)} />
+    );
+    const tips = [...c.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent ?? '');
+    expect(tips).toHaveLength(4);
+    expect(tips.join('|')).toContain('2022 to 2024: Board of Directors, Treasurer');
   });
 
   it('has no popover for a step that was not reached, or when there are no details', async () => {

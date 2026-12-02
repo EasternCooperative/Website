@@ -1028,7 +1028,10 @@ const DETAIL_LINES = 8;
  * class and activity pills count leading (solo or partner); the staff pill lists every staff-side
  * role, helping included, since the pill says someone has been staff at all.
  */
-export function stepDetails(data: Data, personId: number): Partial<Record<'activity' | 'class' | 'staff', StepDetail>> {
+export function stepDetails(
+  data: Data,
+  personId: number
+): Partial<Record<'activity' | 'class' | 'staff' | 'serving', StepDetail>> {
   const history = roleHistory(data, personId);
   const led = (l: RoleLine) => l.role.leadership_type === 'solo' || l.role.leadership_type === 'partner';
   const line = (l: RoleLine) =>
@@ -1042,7 +1045,26 @@ export function stepDetails(data: Data, personId: number): Partial<Record<'activ
         }
       : undefined;
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Terms of service, newest first: the body, the title if there is one, and the years.
+  const year = (d: string | null) => (d ? d.slice(0, 4) : null);
+  const today = new Date().toISOString().slice(0, 10);
+  const terms = (data.service ?? [])
+    .filter((s) => s.person_id === personId)
+    .sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? '') || b.id - a.id);
+  const serving: StepDetail | undefined = terms.length
+    ? {
+        heading: plural(terms.length, 'term of service', 'terms of service'),
+        lines: terms.slice(0, DETAIL_LINES).map((s) => {
+          const from = year(s.started_on);
+          const to = !s.ended_on || s.ended_on >= today ? 'now' : year(s.ended_on);
+          const when = from ? (from === to ? from : `${from} to ${to}`) : (to ?? 'Undated');
+          return `${when}: ${s.body}${s.title ? `, ${s.title}` : ''}`;
+        }),
+        more: Math.max(0, terms.length - DETAIL_LINES),
+      }
+    : undefined;
   return {
+    serving,
     class: build(
       history.filter((l) => l.activity.scope === 'class' && led(l)),
       (n) => `Led ${plural(n, 'class', 'classes')}`
