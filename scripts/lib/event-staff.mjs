@@ -5,22 +5,30 @@
 import { norm, tidy } from './leadership-history.mjs';
 
 /**
- * The staff activities. `type` is a staff type (see migration 0018). A raw role matches the
+ * The staff activities. `scope` is staff or coordination and `type` a staff type (migrations 0018 and 0020). A raw role matches the
  * first entry whose `match` accepts it, so keep the specific ones before the general ones.
  */
 export const STAFF_ACTIVITIES = [
-  { name: 'Registrar', type: 'Registration', match: /\bregistrar\b|\bregistration\b/i },
-  { name: 'Evening Sing Coordinator', type: 'Program', match: /evening sing/i },
-  { name: 'Evening Program Coordinator', type: 'Program', match: /evening program/i },
-  { name: 'Live Music Coordinator', type: 'Program', match: /live\s+music/i },
-  { name: 'Late Night Coordinator', type: 'Program', match: /late[\s-]?night/i },
-  { name: 'Programs for All Coordinator', type: 'Program', match: /programs?\s+for\s+all/i },
-  { name: 'Weekend Coordinator', type: 'Coordination', match: /weekend\s+coordinator/i },
-  { name: 'Staff Coordinator', type: 'Coordination', match: /staff\s+coordinator/i },
-  { name: 'Business Manager', type: 'Business', match: /business\s+manager/i },
-  { name: 'Tech and AV', type: 'Tech', match: /\btech\b|\ba\/?v\b|audio/i },
-  { name: 'Secretary', type: 'Business', match: /\bsecretary\b/i },
-  { name: 'Snacks Coordinator', type: 'Snacks', match: /\bsnacks?\b/i },
+  { name: 'Registrar', scope: 'staff', type: 'Registration', match: /\bregistrar\b|\bregistration\b/i },
+  // Program coordination is its own scope, typed by the program, and is staff work: it is never
+  // counted as leading a class or activity (see migration 0020).
+  { name: 'Evening Sing Coordinator', scope: 'coordination', type: 'Evening Sing', match: /evening sing/i },
+  { name: 'Evening Program Coordinator', scope: 'coordination', type: 'Evening Program', match: /evening program/i },
+  { name: 'Live Music Coordinator', scope: 'coordination', type: 'Live Music', match: /live\s+music/i },
+  { name: 'Late Night Coordinator', scope: 'coordination', type: 'Late Night', match: /late[\s-]?night/i },
+  { name: 'Closing Program Coordinator', scope: 'coordination', type: 'Closing Program', match: /closing\s+program/i },
+  {
+    name: 'Programs for All Coordinator',
+    scope: 'coordination',
+    type: 'Programs for All',
+    match: /programs?\s+for\s+all/i,
+  },
+  { name: 'Weekend Coordinator', scope: 'staff', type: 'Coordination', match: /weekend\s+coordinator/i },
+  { name: 'Staff Coordinator', scope: 'staff', type: 'Coordination', match: /staff\s+coordinator/i },
+  { name: 'Business Manager', scope: 'staff', type: 'Business', match: /business\s+manager/i },
+  { name: 'Tech and AV', scope: 'staff', type: 'Tech', match: /\btech\b|\ba\/?v\b|audio/i },
+  { name: 'Secretary', scope: 'staff', type: 'Business', match: /\bsecretary\b/i },
+  { name: 'Snacks Coordinator', scope: 'staff', type: 'Snacks', match: /\bsnacks?\b/i },
 ];
 
 /** An assistant to a role: "Assistant Business Manager", "Snacks Assistant", "Assistant Registrar". */

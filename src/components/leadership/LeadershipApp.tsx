@@ -187,6 +187,7 @@ export default function LeadershipApp() {
                   rows={rows}
                   activityTypes={data.activityTypes}
                   staffTypes={data.staffTypes}
+                  coordinationTypes={data.coordinationTypes}
                   filters={filters}
                   onFilters={setFilters}
                   sort={sort}

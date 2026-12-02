@@ -148,21 +148,6 @@ describe('candidatesFor', () => {
     );
   });
 
-  it('weighs an evening program between a class and an activity', () => {
-    const asScope = (scope: 'class' | 'program' | 'activity') => ({
-      ...data,
-      activities: data.activities.map((x) => (x.id === 1 ? { ...x, scope } : x)),
-      roles: [role(3, 1, 1, 3)],
-    });
-    const value = (scope: 'class' | 'program' | 'activity') =>
-      candidatesFor(asScope(scope), brief, DEFAULT_STAFF_WEIGHTS, everyone, '2026-11-20')
-        .find((c) => c.person.name === 'Ana Expert')!
-        .segments.find((x) => x.key === 'experience')!.value;
-    expect(value('program')).toBeCloseTo(1 - Math.exp(-0.75 / 6), 5);
-    expect(value('class')).toBeGreaterThan(value('program'));
-    expect(value('program')).toBeGreaterThan(value('activity'));
-  });
-
   it('explains experience in words, counting helping at half and a specific activity extra', () => {
     const ana = seg('Ana Expert', 'experience');
     expect(ana.detail).toBe('Led Games 3 times, last in 2026');
@@ -615,5 +600,100 @@ describe('event staff in the finder', () => {
     const lead = total(data, 2, open);
     expect(staffOnly.experience).toBe(0);
     expect(lead.experience).toBeGreaterThan(0);
+  });
+});
+
+describe('kind of slot', () => {
+  // Cass led a singing class, Pip coordinated the Evening Sing, Both did each, Dot led a dance class.
+  const sing: Data = {
+    ...data,
+    people: [person(21, 'Cass Class'), person(22, 'Pip Program'), person(23, 'Both Kinds'), person(24, 'Dot Dancer')],
+    activities: [
+      { id: 31, name: 'Rounds', scope: 'class', type: 'Music', subtype: 'Singing' },
+      { id: 32, name: 'Evening Sing Coordinator', scope: 'coordination', type: 'Evening Sing', subtype: null },
+      { id: 33, name: 'Waltz', scope: 'class', type: 'Dancing', subtype: null },
+      { id: 34, name: 'Closing Program Coordinator', scope: 'coordination', type: 'Closing Program', subtype: null },
+    ],
+    roles: [
+      role(41, 21, 31, 1),
+      role(42, 22, 32, 1),
+      role(43, 23, 31, 1),
+      role(44, 23, 32, 2),
+      role(45, 24, 33, 1),
+      role(46, 21, 34, 1),
+    ],
+    outreach: [],
+    activityTypes: ['Music', 'Dancing'],
+    coordinationTypes: ['Evening Sing', 'Closing Program'],
+  };
+  const rank = (type: string, kind?: Brief['kind']) =>
+    candidatesFor(
+      sing,
+      { venue: null, date: null, type, kind },
+      DEFAULT_STAFF_WEIGHTS,
+      DEFAULT_STAFF_FILTERS,
+      '2026-11-20'
+    );
+  const find = (type: string, kind: Brief['kind'], name: string) =>
+    rank(type, kind).find((c) => c.person.name === name)!;
+  const detail = (c: ReturnType<typeof find>) => c.segments.find((x) => x.key === 'experience')!.detail;
+
+  it('brings up class leaders for the Evening Sing, below those who coordinated it', () => {
+    const names = rank('Evening Sing', 'coordination').map((c) => c.person.name);
+    expect(names).toEqual(expect.arrayContaining(['Pip Program', 'Cass Class', 'Both Kinds']));
+    expect(names).not.toContain('Dot Dancer'); // dancing is not related to the Sing
+    const total = (n: string) => find('Evening Sing', 'coordination', n).total;
+    expect(total('Pip Program')).toBeGreaterThan(total('Cass Class'));
+    expect(total('Both Kinds')).toBeGreaterThanOrEqual(total('Pip Program'));
+  });
+
+  it('gives coordinating no credit toward leading a class', () => {
+    const names = rank('Music', 'class').map((c) => c.person.name);
+    expect(names).toEqual(expect.arrayContaining(['Cass Class', 'Both Kinds']));
+    expect(names).not.toContain('Pip Program');
+  });
+
+  it('treats a program type as coordination even when the kind was left out', () => {
+    expect(rank('Evening Sing').map((c) => c.person.name)).toContain('Pip Program');
+  });
+
+  it('gives programs that mix everything no credit from class leading', () => {
+    // The closing program is related to no one subject, so only those who coordinated it come up.
+    expect(rank('Closing Program', 'coordination').map((c) => c.person.name)).toEqual(['Cass Class']);
+  });
+
+  it('says what the experience is, and when it is counted for less', () => {
+    expect(detail(find('Evening Sing', 'coordination', 'Pip Program'))).toBe(
+      'Coordinated Evening Sing 1 time, last in 2024'
+    );
+    expect(detail(find('Evening Sing', 'coordination', 'Cass Class'))).toBe(
+      'Never coordinated Evening Sing. Led Music 1 time, counted for less'
+    );
+    expect(detail(find('Evening Sing', 'coordination', 'Both Kinds'))).toContain(', and led Music 1 time');
+  });
+
+  it('gives coordination no experience in a class search, only the small staff plus', () => {
+    const pip = rank('', 'class').find((c) => c.person.name === 'Pip Program');
+    expect(pip?.experience).toBe(0);
+    expect(pip?.staffNote).toBe('Held 1 program coordination role');
+  });
+
+  it('weighs a class or an activity by the kind chosen, and as usual when none is', () => {
+    const asActivity: Data = {
+      ...sing,
+      activities: sing.activities.map((x) => (x.id === 31 ? { ...x, scope: 'activity' } : x)),
+    };
+    const exp = (d: Data, kind?: Brief['kind']) =>
+      candidatesFor(
+        d,
+        { venue: null, date: null, type: 'Music', kind },
+        DEFAULT_STAFF_WEIGHTS,
+        everyone,
+        '2026-11-20'
+      ).find((c) => c.person.name === 'Cass Class')!.experience;
+    expect(exp(sing)).toBe(1);
+    expect(exp(asActivity)).toBe(0.5);
+    expect(exp(asActivity, 'activity')).toBe(1);
+    expect(exp(asActivity, 'class')).toBeCloseTo(0.3, 5);
   });
 });

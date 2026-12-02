@@ -429,10 +429,10 @@ export default function PersonPanel({ data, person, onChanged, onClose, goTo }: 
                                 {activity.subtype ? ` (${activity.subtype})` : ''}
                                 {activity.scope === 'activity'
                                   ? ', activity'
-                                  : activity.scope === 'program'
-                                    ? ', program'
-                                    : activity.scope === 'staff'
-                                      ? ', staff'
+                                  : activity.scope === 'staff'
+                                    ? ', staff'
+                                    : activity.scope === 'coordination'
+                                      ? ', program coordination'
                                       : ''}
                               </span>
                               <Companions data={data} role={role} />

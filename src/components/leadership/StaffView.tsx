@@ -14,6 +14,7 @@ import {
   slotLabel,
   text,
   type Brief,
+  type SlotKind,
   type Candidate,
   type HistoryItem,
   type SegmentKey,
@@ -25,6 +26,13 @@ import sites from '../../data/site-geocodes.json';
 const FIRST = 15;
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** The kinds of slot to staff. Program coordination is its own job, typed by the program rather than a subject. */
+const KINDS: { value: SlotKind; label: string }[] = [
+  { value: 'class', label: 'Class' },
+  { value: 'activity', label: 'Activity' },
+  { value: 'coordination', label: 'Program Coordination' },
+];
+
 /** The address keeps the brief, so a staffing search can be shared or come back to. */
 export function briefFromQuery(query: string): Brief {
   const q = new URLSearchParams(query);
@@ -32,6 +40,7 @@ export function briefFromQuery(query: string): Brief {
     venue: q.get('venue') || null,
     date: /^\d{4}-\d{2}-\d{2}$/.test(q.get('date') ?? '') ? q.get('date') : null,
     type: q.get('type') ?? '',
+    ...(KINDS.some((k) => k.value === q.get('kind')) ? { kind: q.get('kind') as SlotKind } : {}),
     ...(Number.isInteger(Number(q.get('event'))) && Number(q.get('event')) > 0
       ? { event: Number(q.get('event')) }
       : {}),
@@ -42,12 +51,13 @@ export function briefToQuery(b: Brief): string {
   if (b.venue) q.set('venue', b.venue);
   if (b.date) q.set('date', b.date);
   if (b.type) q.set('type', b.type);
+  if (b.kind) q.set('kind', b.kind);
   if (b.event) q.set('event', String(b.event));
   return q.toString();
 }
 
 const SEGMENT_HINT: Record<SegmentKey, string> = {
-  experience: 'Times they led this type',
+  experience: 'Times they led this type. Another kind of slot counts for less',
   availability: 'Active, on hiatus, or inactive; mentors a little higher',
   nearness: 'Led at this venue, or lives close',
   timing: 'Led near this time of year',
@@ -419,10 +429,32 @@ export default function StaffView({
         <label className="block">
           <span className="mb-1 block text-muted">Type</span>
           <select id="staff-type" value={b.type} onChange={(e) => set({ type: e.target.value })} className={inputCls}>
-            <option value="">Any type</option>
-            {data.activityTypes.map((t) => (
+            <option value="">{b.kind === 'coordination' ? 'Any program' : 'Any type'}</option>
+            {(b.kind === 'coordination' ? (data.coordinationTypes ?? []) : data.activityTypes).map((t) => (
               <option key={t} value={t}>
                 {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-muted">Kind</span>
+          <select
+            id="staff-kind"
+            value={b.kind ?? ''}
+            onChange={(e) => {
+              const kind = (e.target.value || null) as SlotKind | null;
+              // The Type list changes with the kind (programs, or subjects), so a type from the other list goes.
+              const programs = data.coordinationTypes ?? [];
+              const keep = kind === 'coordination' ? programs.includes(b.type) : !programs.includes(b.type);
+              set({ kind, ...(keep ? {} : { type: '' }) });
+            }}
+            className={inputCls}
+          >
+            <option value="">Any kind</option>
+            {KINDS.map((k) => (
+              <option key={k.value} value={k.value}>
+                {k.label}
               </option>
             ))}
           </select>

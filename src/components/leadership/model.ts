@@ -3,7 +3,7 @@
 // computes a "ready" score. Readiness is a human judgment recorded as notes.
 
 export type LeadershipType = 'solo' | 'partner' | 'assisting';
-export type Scope = 'class' | 'program' | 'activity' | 'staff';
+export type Scope = 'class' | 'activity' | 'staff' | 'coordination';
 // Whether someone is available to LEAD. Mentoring is a separate yes/no on Person.
 export type Status = 'active' | 'hiatus' | 'inactive';
 
@@ -185,14 +185,33 @@ export interface Data {
   /** Teaching types only. Staff types (Registration, Coordination, ...) are listed apart. */
   activityTypes: string[];
   staffTypes?: string[];
+  /** The programs someone can coordinate (Evening Sing, Closing Program, ...). */
+  coordinationTypes?: string[];
 }
+
+/**
+ * Staff-side scopes: event staff (registrar, business, tech, snacks) and program coordination
+ * (the Evening Sing, Closing Program, and so on). Neither counts as leading a class or activity.
+ */
+export const isStaffSide = (scope: Scope): boolean => scope === 'staff' || scope === 'coordination';
+
+/**
+ * The teaching type whose leaders earn partial credit toward coordinating a program, in the
+ * staffing finder. Programs that mix many kinds of activity (the closing program, programs for
+ * all) have none. Coordinating never earns credit toward leading a class.
+ */
+export const COORDINATION_RELATED: Record<string, string> = {
+  'Evening Sing': 'Music',
+  'Live Music': 'Music',
+  'Late Night': 'Dancing',
+};
 
 export type Counts = Record<LeadershipType, number>;
 export interface Cell {
   class: Counts;
-  program: Counts;
   activity: Counts;
   staff: Counts;
+  coordination: Counts;
   total: number;
 }
 export interface PersonRow {
@@ -201,16 +220,18 @@ export interface PersonRow {
   /** Classes and activities led. Staff roles are counted apart, in staffTotal. */
   total: number;
   staffTotal: number;
+  /** Last year of leading a class or activity. Staff years are in lastStaffYear. */
   lastYear: number | null;
+  lastStaffYear: number | null;
   latestReady: Note | null;
 }
 
 const emptyCounts = (): Counts => ({ solo: 0, partner: 0, assisting: 0 });
 const emptyCell = (): Cell => ({
   class: emptyCounts(),
-  program: emptyCounts(),
   activity: emptyCounts(),
   staff: emptyCounts(),
+  coordination: emptyCounts(),
   total: 0,
 });
 
@@ -222,7 +243,7 @@ export function buildRows(data: Data): PersonRow[] {
   const rows = new Map<number, PersonRow>(
     data.people.map((person) => [
       person.id,
-      { person, cells: new Map(), total: 0, staffTotal: 0, lastYear: null, latestReady: null },
+      { person, cells: new Map(), total: 0, staffTotal: 0, lastYear: null, lastStaffYear: null, latestReady: null },
     ])
   );
 
@@ -234,11 +255,15 @@ export function buildRows(data: Data): PersonRow[] {
     cell[activity.scope][role.leadership_type] += 1;
     cell.total += 1;
     row.cells.set(activity.type, cell);
-    // The headline total is leading (classes and activities). Staff roles count under Staff.
-    if (activity.scope !== 'staff') row.total += 1;
+    // The headline total is leading (classes and activities). Staff roles, program coordination included, count under Staff.
+    if (!isStaffSide(activity.scope)) row.total += 1;
     else row.staffTotal += 1;
     const year = years.get(role.event_id);
-    if (year !== undefined && (row.lastYear === null || year > row.lastYear)) row.lastYear = year;
+    if (year !== undefined) {
+      if (isStaffSide(activity.scope)) {
+        if (row.lastStaffYear === null || year > row.lastStaffYear) row.lastStaffYear = year;
+      } else if (row.lastYear === null || year > row.lastYear) row.lastYear = year;
+    }
   }
 
   for (const note of data.notes) {
@@ -258,10 +283,10 @@ export const STAFF_ROLE_LABELS: Record<LeadershipType, string> = {
   assisting: 'Assistant',
 };
 export const roleLabel = (type: LeadershipType, scope: Scope | undefined): string =>
-  scope === 'staff' ? STAFF_ROLE_LABELS[type] : ROLE_LABELS[type];
+  scope && isStaffSide(scope) ? STAFF_ROLE_LABELS[type] : ROLE_LABELS[type];
 export const SCOPE_NAMES: Record<Scope, string> = {
   class: 'Class',
-  program: 'Program',
+  coordination: 'Program Coordination',
   activity: 'Activity',
   staff: 'Staff',
 };
@@ -287,19 +312,22 @@ export type ScopeFilter = 'all' | Scope;
 /** A cell's counts for the chosen scope, with their total. */
 export function scopedCounts(cell: Cell | undefined, scope: ScopeFilter): { counts: Counts; total: number } {
   if (!cell) return { counts: emptyCounts(), total: 0 };
-  // "all" means leading: classes, programs, and activities, never staff.
+  // "all" means leading: classes and activities, never staff. "staff" is both staff-side scopes.
+  const sum = (...from: Counts[]): Counts => ({
+    solo: from.reduce((n, c) => n + c.solo, 0),
+    partner: from.reduce((n, c) => n + c.partner, 0),
+    assisting: from.reduce((n, c) => n + c.assisting, 0),
+  });
   const counts =
     scope === 'all'
-      ? {
-          solo: cell.class.solo + cell.program.solo + cell.activity.solo,
-          partner: cell.class.partner + cell.program.partner + cell.activity.partner,
-          assisting: cell.class.assisting + cell.program.assisting + cell.activity.assisting,
-        }
-      : cell[scope];
+      ? sum(cell.class, cell.activity)
+      : scope === 'staff'
+        ? sum(cell.staff, cell.coordination)
+        : cell[scope];
   return { counts, total: counts.solo + counts.partner + counts.assisting };
 }
 
-export type SortKey = 'name' | 'total' | 'recent' | `type:${string}`;
+export type SortKey = 'name' | 'total' | 'recent' | 'staffed' | `type:${string}`;
 export interface Filters {
   query: string;
   /** Leading statuses to show. Inactive people are hidden until asked for. */
@@ -309,11 +337,13 @@ export interface Filters {
 }
 export const DEFAULT_FILTERS: Filters = { query: '', statuses: ['active', 'hiatus'], mentorsOnly: false, scope: 'all' };
 
-export function filterRows(rows: PersonRow[], { query, statuses, mentorsOnly }: Filters): PersonRow[] {
+export function filterRows(rows: PersonRow[], { query, statuses, mentorsOnly, scope }: Filters): PersonRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      statuses.includes(r.person.status) &&
+      // Someone who has only been on event staff is a leading status in name only, so they always show.
+      (statuses.includes(r.person.status) ||
+        ((scope === 'all' || scope === 'staff') && r.staffTotal > 0 && r.total === 0)) &&
       (!mentorsOnly || r.person.mentor === 1) &&
       (!q || r.person.name.toLowerCase().includes(q))
   );
@@ -339,7 +369,10 @@ export function sortRows(
   const value = (r: PersonRow): number => {
     if (key === 'total') return scope === 'all' ? r.total : totalIn(r, scope);
     if (key === 'recent') return r.lastYear ?? -1;
-    return scopedCounts(r.cells.get(key.slice(5)), scope).total; // "type:<name>"
+    if (key === 'staffed') return r.lastStaffYear ?? -1;
+    const cell = r.cells.get(key.slice(5)); // "type:<name>"
+    // In "all", staff types get columns too: a staff type's cell only has staff roles.
+    return scopedCounts(cell, scope).total + (scope === 'all' && cell ? scopedCounts(cell, 'staff').total : 0);
   };
   const sign = descending ? -1 : 1;
   if (key === 'name') return [...rows].sort((a, b) => byName(a, b) * sign);

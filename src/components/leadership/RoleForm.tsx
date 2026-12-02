@@ -19,7 +19,13 @@ import {
 /** "Games Class (class)", "Tag (Active)", "Cards (class, Paper)": kind and subtype in one note. */
 export const activityLabel = (a: Activity) => {
   const notes = [
-    a.scope === 'class' ? 'class' : a.scope === 'program' ? 'program' : a.scope === 'staff' ? 'staff' : null,
+    a.scope === 'class'
+      ? 'class'
+      : a.scope === 'staff'
+        ? 'staff'
+        : a.scope === 'coordination'
+          ? 'program coordination'
+          : null,
     a.subtype,
   ].filter(Boolean);
   return notes.length ? `${a.name} (${notes.join(', ')})` : a.name;

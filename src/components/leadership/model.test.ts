@@ -433,6 +433,58 @@ describe('staff roles in the people table', () => {
     expect(scopedCounts(row.cells.get('Registration'), 'all').total).toBe(0);
     expect(scopedCounts(row.cells.get('Registration'), 'staff').counts.solo).toBe(1);
   });
+
+  it('tracks the last staffed year apart from the last led year', () => {
+    const row = buildRows(staffed).find((r) => r.person.id === 1)!;
+    const year = staffed.events[0].year;
+    expect(row.lastStaffYear).toBe(year);
+    expect(row.lastYear).toBe(buildRows(data).find((r) => r.person.id === 1)!.lastYear);
+  });
+
+  it('counts program coordination with staff, not as leading, and keeps it apart', () => {
+    const withSing: Data = {
+      ...staffed,
+      activities: [
+        ...staffed.activities,
+        { id: 98, name: 'Evening Sing Coordinator', scope: 'coordination', type: 'Evening Sing', subtype: null },
+      ],
+      roles: [
+        ...staffed.roles,
+        {
+          id: 980,
+          person_id: 1,
+          activity_id: 98,
+          event_id: staffed.events[0].id,
+          leadership_type: 'solo',
+          how_it_went: null,
+        },
+      ],
+    };
+    const before = buildRows(staffed).find((r) => r.person.id === 1)!;
+    const row = buildRows(withSing).find((r) => r.person.id === 1)!;
+    expect(row.total).toBe(before.total);
+    expect(row.lastYear).toBe(before.lastYear);
+    expect(row.staffTotal).toBe(before.staffTotal + 1);
+    expect(scopedCounts(row.cells.get('Evening Sing'), 'all').total).toBe(0);
+    expect(scopedCounts(row.cells.get('Evening Sing'), 'staff').counts.solo).toBe(1);
+    expect(scopedCounts(row.cells.get('Evening Sing'), 'coordination').counts.solo).toBe(1);
+    expect(totalIn(row, 'staff')).toBe(2); // the registrar role and the Evening Sing
+    expect(totalIn(row, 'coordination')).toBe(1);
+    expect(roleLabel('solo', 'coordination')).toBe('Lead');
+  });
+
+  it('shows someone who has only been staff even when their status is hidden', () => {
+    const only: Data = {
+      ...staffed,
+      people: [...staffed.people, person(77, 'Only Staff', 'inactive')],
+      roles: [...staffed.roles, { ...staffed.roles[staffed.roles.length - 1], id: 991, person_id: 77 }],
+    };
+    const ids = (scope: Filters['scope']) =>
+      filterRows(buildRows(only), { ...DEFAULT_FILTERS, scope }).map((r) => r.person.id);
+    expect(ids('all')).toContain(77);
+    expect(ids('staff')).toContain(77);
+    expect(ids('class')).not.toContain(77);
+  });
 });
 
 describe('staff wording and facts', () => {

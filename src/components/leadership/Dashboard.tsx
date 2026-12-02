@@ -18,10 +18,15 @@ import {
 } from './model';
 
 const SHADE = ['', 'bg-primary/10', 'bg-primary/20', 'bg-primary/35'] as const;
+// Staff is blue everywhere else in the tracker (sky), so its columns are too.
+const STAFF_SHADE = ['', 'bg-sky-500/10', 'bg-sky-500/20', 'bg-sky-500/35'] as const;
+// Program coordination (Evening Sing and the like) is staff work too, but its own kind, so its own color.
+const PROGRAM_SHADE = ['', 'bg-amber-500/10', 'bg-amber-500/20', 'bg-amber-500/35'] as const;
+const PROGRAM_TEXT = 'text-amber-800 dark:text-amber-200';
+const STAFF_TEXT = 'text-sky-800 dark:text-sky-200';
 const SCOPES: { value: ScopeFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'class', label: 'Classes' },
-  { value: 'program', label: 'Programs' },
   { value: 'activity', label: 'Activities' },
   { value: 'staff', label: 'Staff' },
 ];
@@ -36,6 +41,7 @@ interface Props {
   activityTypes: string[];
   /** Shown as the columns while Staff is chosen. */
   staffTypes?: string[];
+  coordinationTypes?: string[];
   filters: Filters;
   onFilters: (f: Filters) => void;
   sort: { key: SortKey; descending: boolean };
@@ -77,6 +83,7 @@ export default function Dashboard({
   rows,
   activityTypes,
   staffTypes = [],
+  coordinationTypes = [],
   filters,
   onFilters,
   sort,
@@ -95,12 +102,12 @@ export default function Dashboard({
   const ariaSort = (key: SortKey) => (sort.key === key ? (sort.descending ? 'descending' : 'ascending') : 'none');
   const sortedCol = (key: SortKey) => (sort.key === key ? 'bg-primary/[0.04] dark:bg-white/[0.03]' : '');
 
-  const header = (key: SortKey, label: string, extra = 'z-10') => (
+  const header = (key: SortKey, label: string, extra = 'z-10', tone = '') => (
     <th
       key={key}
       scope="col"
       aria-sort={ariaSort(key)}
-      className={`bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold ${extra}`}
+      className={`bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] sticky top-0 px-2 py-2 text-left align-bottom font-semibold ${extra} ${tone}`}
     >
       <button
         type="button"
@@ -119,7 +126,18 @@ export default function Dashboard({
     </th>
   );
 
-  const columns = filters.scope === 'staff' ? staffTypes : activityTypes;
+  // "All" shows the staff types too, after the teaching ones. Total still counts leading only.
+  const columns =
+    filters.scope === 'staff'
+      ? [...coordinationTypes, ...staffTypes]
+      : filters.scope === 'all'
+        ? [...activityTypes, ...coordinationTypes, ...staffTypes]
+        : activityTypes;
+  const showStaffed = filters.scope === 'all' || filters.scope === 'staff';
+  const isCoordination = (t: string) => coordinationTypes.includes(t);
+  const isStaffType = (t: string) => isCoordination(t) || staffTypes.includes(t);
+  const shadeFor = (t: string) => (isCoordination(t) ? PROGRAM_SHADE : isStaffType(t) ? STAFF_SHADE : SHADE);
+  const textFor = (t: string) => (isCoordination(t) ? PROGRAM_TEXT : isStaffType(t) ? STAFF_TEXT : '');
   const total = (row: PersonRow) => (filters.scope === 'all' ? row.total : totalIn(row, filters.scope));
 
   return (
@@ -187,23 +205,32 @@ export default function Dashboard({
       </div>
 
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-        <Legend />
+        <div className="space-y-1">
+          <Legend />
+          <p className="text-sm text-muted">
+            <span className={`font-semibold ${PROGRAM_TEXT}`}>Amber</span> columns are program coordination, such as the
+            Evening Sing and the Closing Program. <span className={`font-semibold ${STAFF_TEXT}`}>Blue</span> columns
+            are other staff roles, like business manager, registrar, tech, and snacks. Both are staff work, so neither
+            counts in Total or Last led.
+          </p>
+        </div>
         <p className="text-sm text-muted" aria-live="polite">
           Showing {visible.length} of {rows.length}
         </p>
       </div>
 
-      <div className="relative overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
+      <div className="relative max-h-[calc(100dvh-8rem)] overflow-auto rounded-xl border border-gray-200 dark:border-gray-700">
         <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
             <tr>
               {header('name', 'Person', 'left-0 z-20 min-w-[12rem]')}
-              {columns.map((t) => header(`type:${t}`, t, 'z-10 min-w-[5.5rem]'))}
+              {columns.map((t) => header(`type:${t}`, t, 'z-10 min-w-[5.5rem]', textFor(t)))}
               {header('total', 'Total', 'z-10 text-right')}
               {header('recent', 'Last led')}
+              {showStaffed && header('staffed', 'Last staffed', 'z-10', STAFF_TEXT)}
               <th
                 scope="col"
-                className="min-w-[14rem] bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold"
+                className="sticky top-0 z-10 min-w-[14rem] bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold"
               >
                 Latest “ready for”
               </th>
@@ -245,12 +272,15 @@ export default function Dashboard({
                     </span>
                   </th>
                   {columns.map((t) => {
-                    const { counts, total: n } = scopedCounts(row.cells.get(t), filters.scope);
+                    const { counts, total: n } = scopedCounts(
+                      row.cells.get(t),
+                      isStaffType(t) ? 'staff' : filters.scope
+                    );
                     return (
                       <td
                         key={t}
                         title={n ? `${t}: ${describeCounts(counts)}` : undefined}
-                        className={`px-2 py-2 align-top ${n ? SHADE[intensity(n)] : sortedCol(`type:${t}`)}`}
+                        className={`px-2 py-2 align-top ${n ? shadeFor(t)[intensity(n)] : sortedCol(`type:${t}`)}`}
                       >
                         {n > 0 && <RoleCounts counts={counts} />}
                       </td>
@@ -260,6 +290,11 @@ export default function Dashboard({
                     {total(row) || ''}
                   </td>
                   <td className={`px-2 py-2 align-top tabular-nums ${sortedCol('recent')}`}>{row.lastYear ?? ''}</td>
+                  {showStaffed && (
+                    <td className={`px-2 py-2 align-top tabular-nums ${STAFF_TEXT} ${sortedCol('staffed')}`}>
+                      {row.lastStaffYear ?? ''}
+                    </td>
+                  )}
                   <td className="px-2 py-2 align-top text-xs">
                     {row.latestReady && (
                       <span className="line-clamp-2" title={row.latestReady.body}>
@@ -273,7 +308,7 @@ export default function Dashboard({
             })}
             {visible.length === 0 && (
               <tr>
-                <td colSpan={columns.length + 4} className="px-2 py-8 text-center text-muted">
+                <td colSpan={columns.length + 4 + (showStaffed ? 1 : 0)} className="px-2 py-8 text-center text-muted">
                   No one matches. Try turning on more statuses above, or clearing the search.
                 </td>
               </tr>

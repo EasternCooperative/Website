@@ -411,7 +411,7 @@ export default function JourneyView({
                   )}
                 </section>
               )}
-              <div className="flex gap-3 overflow-x-auto pb-3">
+              <div className="flex max-h-[calc(100dvh-8rem)] items-start gap-3 overflow-auto pb-3">
                 {LANES.map((lane) => {
                   const col = board.columns[lane.id];
                   return (
@@ -425,7 +425,7 @@ export default function JourneyView({
                         active === lane.id ? 'border-primary' : 'border-gray-200 dark:border-gray-700'
                       } ${lane.id === 'serving' || lane.id === 'staff' ? 'bg-sky-50/50 dark:bg-sky-900/10' : ''}`}
                     >
-                      <h3 className="mb-2 flex items-baseline justify-between px-1 font-heading text-heading">
+                      <h3 className="sticky top-0 z-10 -mx-2 -mt-2 mb-2 flex items-baseline justify-between rounded-t-xl bg-page px-3 py-2 font-heading text-heading">
                         {lane.label}
                         <span className="text-sm text-muted tabular-nums">{col.total}</span>
                       </h3>

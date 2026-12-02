@@ -25,9 +25,9 @@ interface Props {
 
 const SCOPE_OPTIONS: { value: Scope; label: string }[] = [
   { value: 'class', label: 'Class' },
-  { value: 'program', label: 'Program' },
   { value: 'activity', label: 'Activity' },
   { value: 'staff', label: 'Staff role' },
+  { value: 'coordination', label: 'Program Coordination' },
 ];
 
 function ActivityPanel({
@@ -55,7 +55,12 @@ function ActivityPanel({
   const subtypes = [
     ...new Set(data.activities.filter((a) => a.type === trimmedType && a.subtype).map((a) => a.subtype as string)),
   ].sort();
-  const typeChoices = scope === 'staff' ? (data.staffTypes ?? []) : data.activityTypes;
+  const typeChoices =
+    scope === 'staff'
+      ? (data.staffTypes ?? [])
+      : scope === 'coordination'
+        ? (data.coordinationTypes ?? [])
+        : data.activityTypes;
   const isNewType = trimmedType !== '' && !typeChoices.includes(trimmedType);
   const ready = name.trim() !== '' && scope !== '' && trimmedType !== '';
   const dirty =
@@ -121,7 +126,9 @@ function ActivityPanel({
               ? 'A new type. It becomes a column in the People table.'
               : scope === 'staff'
                 ? 'Registration, Coordination, Business, and so on.'
-                : 'Drama, Games, Dancing, and so on.'
+                : scope === 'coordination'
+                  ? 'The program: Evening Sing, Closing Program, Late Night, and so on.'
+                  : 'Drama, Games, Dancing, and so on.'
           }
         >
           <input value={type} onChange={(e) => setType(e.target.value)} list="activity-types" className={inputCls} />

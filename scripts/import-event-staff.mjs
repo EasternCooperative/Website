@@ -227,14 +227,14 @@ if (sqlOut && (problems.length || needStatus.length || unknown.length)) {
   for (const a of STAFF_ACTIVITIES) {
     out.push(
       `INSERT OR IGNORE INTO activity_type (name, kind) VALUES (${sql(a.type)}, 'staff');`,
-      `INSERT INTO activity (name, scope, type) SELECT ${sql(a.name)}, 'staff', ${sql(a.type)} WHERE NOT EXISTS (SELECT 1 FROM activity WHERE name = ${sql(a.name)} AND scope = 'staff' AND deleted_at IS NULL);`
+      `INSERT INTO activity (name, scope, type) SELECT ${sql(a.name)}, ${sql(a.scope)}, ${sql(a.type)} WHERE NOT EXISTS (SELECT 1 FROM activity WHERE name = ${sql(a.name)} AND scope = ${sql(a.scope)} AND deleted_at IS NULL);`
     );
   }
   for (const r of roles) {
     out.push(
       `INSERT INTO role (person_id, activity_id, event_id, leadership_type, source) VALUES (` +
         `(SELECT id FROM person WHERE name = ${sql(r.person.name)} AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
-        `(SELECT id FROM activity WHERE name = ${sql(r.activity.name)} AND scope = 'staff' AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
+        `(SELECT id FROM activity WHERE name = ${sql(r.activity.name)} AND scope = ${sql(r.activity.scope)} AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
         `(SELECT id FROM event WHERE site_event_id = ${sql(r.event)} AND deleted_at IS NULL ORDER BY id LIMIT 1), ` +
         `${sql(r.leadership_type)}, 'event_import') ` +
         // A role this importer made before is corrected when the evidence changes; a role made by hand is left alone.
