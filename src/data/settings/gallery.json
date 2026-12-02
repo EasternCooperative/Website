@@ -33,6 +33,16 @@
       "description": "A skit from Winter Workshop, posted in January 2011, right after the 70th Anniversary Winter Workshop: something has gone awry at the ice cream factory.",
       "duration": "5:30",
       "event": "70th Anniversary Winter Workshop 2010-11"
+    },
+    {
+      "title": "Arnie Sings the Peanut Butter Song",
+      "src": "https://media.ecrs.org/gallery/arnie-pb-song.mp4",
+      "poster": "/videos/gallery/arnie-pb-song-poster.jpg",
+      "captions": "/videos/gallery/arnie-pb-song.vtt",
+      "year": 2025,
+      "description": "Arnie Zacharias leading the Peanut Butter Song. Shared by Gabby Elem.",
+      "duration": "1:00",
+      "event": "May One Day 2025"
     }
   ]
 }
