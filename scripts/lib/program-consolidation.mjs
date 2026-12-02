@@ -3,10 +3,10 @@
 // access here: scripts/consolidate-programs.mjs does the I/O, and
 // src/__tests__/program-consolidation.test.ts covers this file.
 
-import { STAFF_ACTIVITIES } from './event-staff.mjs';
+import { PROGRAMS } from './program-mapping.mjs';
 
 /** The coordination activities a program can be merged into, from the staff importer's list. */
-export const COORDINATION_ACTIVITIES = STAFF_ACTIVITIES.filter((a) => a.scope === 'coordination');
+export const COORDINATION_ACTIVITIES = PROGRAMS;
 
 /** Scopes that count as leading. 'program' is the one migration 0020 retires, in case a backup predates it. */
 const LEADING = new Set(['class', 'activity', 'program']);

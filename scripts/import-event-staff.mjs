@@ -25,7 +25,7 @@
 // --sql writes SQL that is safe to re-run (every insert checks first). It refuses to run while
 // any new person still has no status or a role is unknown.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { load } from 'js-yaml';
@@ -41,7 +41,8 @@ import {
   sql,
   tidy,
 } from './lib/leadership-history.mjs';
-import { STAFF_ACTIVITIES, proseEntries, staffRoles } from './lib/event-staff.mjs';
+import { proseEntries, staffRoles } from './lib/event-staff.mjs';
+import { rehearseFiles } from './lib/load-checks.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -223,8 +224,9 @@ if (sqlOut && (problems.length || needStatus.length || unknown.length)) {
       `INSERT INTO event (name, event_type, year, site_event_id) SELECT ${sql(e.title)}, ${sql(e.type)}, ${e.year}, ${sql(e.slug)} WHERE NOT EXISTS (SELECT 1 FROM event WHERE site_event_id = ${sql(e.slug)});`
     );
   }
-  // Every staff activity, used or not, so Evening Program Coordinator is there to assign.
-  for (const a of STAFF_ACTIVITIES) {
+  // Only the staff activities a role uses, so a re-run on a loaded database adds nothing.
+  const used = new Map(roles.map((r) => [r.activity.name, r.activity]));
+  for (const a of used.values()) {
     out.push(
       `INSERT OR IGNORE INTO activity_type (name, kind) VALUES (${sql(a.type)}, 'staff');`,
       `INSERT INTO activity (name, scope, type) SELECT ${sql(a.name)}, ${sql(a.scope)}, ${sql(a.type)} WHERE NOT EXISTS (SELECT 1 FROM activity WHERE name = ${sql(a.name)} AND scope = ${sql(a.scope)} AND deleted_at IS NULL);`
@@ -245,6 +247,14 @@ if (sqlOut && (problems.length || needStatus.length || unknown.length)) {
   }
   writeFileSync(sqlOut, out.join('\n') + '\n');
   wroteSql = true;
+  const found = rehearseFiles(backup, sqlOut);
+  if (found.length) {
+    unlinkSync(sqlOut);
+    wroteSql = false;
+    console.error(`Removed ${sqlOut}: the rehearsal found problems.`);
+    for (const f of found) console.error(`  - ${f}`);
+    process.exitCode = 1;
+  }
 }
 
 // ---- Console summary (counts only: names stay in the review files) -----------------
