@@ -2,7 +2,7 @@
 // can be tested with a stub. All SQL is parameterized; every table soft-deletes.
 
 const STATUSES = ['active', 'hiatus', 'inactive'];
-const SCOPES = ['class', 'program', 'activity', 'staff'];
+const SCOPES = ['class', 'activity', 'staff', 'coordination'];
 const EVENT_TYPES = ['extended', 'one_day', 'weekend'];
 const LEADERSHIP_TYPES = ['solo', 'partner', 'assisting'];
 const NOTE_KINDS = ['note', 'ready'];
@@ -286,6 +286,8 @@ export async function bootstrap(db) {
     live('offer'),
     live('genre_map'),
   ]);
+  // A program type is one that holds coordination activities: the scope is the only thing that says so.
+  const coordinationTypes = new Set(activities.results.filter((a) => a.scope === 'coordination').map((a) => a.type));
   return {
     people: people.results,
     activities: activities.results,
@@ -297,7 +299,9 @@ export async function bootstrap(db) {
     outreach: outreach.results,
     // Teaching types only, so every existing type list stays free of staff roles.
     activityTypes: types.results.filter((r) => r.kind !== 'staff').map((r) => r.name),
-    staffTypes: types.results.filter((r) => r.kind === 'staff').map((r) => r.name),
+    // Staff types: registration, business, and the rest. Program coordination types are listed apart.
+    staffTypes: types.results.filter((r) => r.kind === 'staff' && !coordinationTypes.has(r.name)).map((r) => r.name),
+    coordinationTypes: types.results.filter((r) => coordinationTypes.has(r.name)).map((r) => r.name),
     locations: places.results,
     venues: venues.results,
     expertise: expertise.results,
@@ -416,11 +420,12 @@ export async function softDelete(db, resource, rowId, author) {
 }
 
 /**
- * Makes sure the type exists, as a staff type for staff activities and a teaching type for
- * the rest. A type keeps its kind, so a registrar can never land in the Dancing column.
+ * Makes sure the type exists, as a staff type for staff activities, a coordination type for
+ * program coordination, and a teaching type for the rest. A type keeps its kind, so a registrar
+ * can never land in the Dancing column or a class under Evening Sing.
  */
 async function ensureType(db, type, scope) {
-  const kind = scope === 'staff' ? 'staff' : 'teaching';
+  const kind = scope === 'staff' || scope === 'coordination' ? 'staff' : 'teaching';
   await db.prepare('INSERT OR IGNORE INTO activity_type (name, kind) VALUES (?, ?)').bind(type, kind).run();
   const { results } = await db.prepare('SELECT kind FROM activity_type WHERE name = ?').bind(type).all();
   if (results[0] && results[0].kind !== kind) {
@@ -429,6 +434,21 @@ async function ensureType(db, type, scope) {
         ? `"${type}" is a teaching type, so it cannot hold staff roles`
         : `"${type}" is a staff type, so it cannot hold a class or activity`
     );
+  }
+  // Program types and other staff types stay apart, so a registrar never lands under the Evening Sing.
+  if (kind === 'staff') {
+    const other = scope === 'coordination' ? 'staff' : 'coordination';
+    const clash = await db
+      .prepare('SELECT 1 FROM activity WHERE type = ? AND scope = ? AND deleted_at IS NULL LIMIT 1')
+      .bind(type, other)
+      .all();
+    if (clash.results.length) {
+      throw new ValidationError(
+        scope === 'coordination'
+          ? `"${type}" is a staff type, so it cannot hold program coordination`
+          : `"${type}" is a program coordination type, so it cannot hold other staff roles`
+      );
+    }
   }
 }
 

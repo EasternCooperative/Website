@@ -61,7 +61,12 @@ describe('normalizeStaffRole', () => {
     expect(normalizeStaffRole('Program for All Co-Coordinator')?.assisting).toBe(false);
   });
   it('knows the evening program coordinator, and says nothing for a role it has not heard of', () => {
-    expect(normalizeStaffRole('Evening Program Coordinator')?.activity.type).toBe('Program');
+    expect(normalizeStaffRole('Evening Program Coordinator')?.activity).toMatchObject({
+      type: 'Evening Program',
+      scope: 'coordination',
+    });
+    expect(normalizeStaffRole('Closing Program Coordinator')?.activity.type).toBe('Closing Program');
+    expect(normalizeStaffRole('Registrar')?.activity.scope).toBe('staff');
     expect(normalizeStaffRole('Chief Napper')).toBeNull();
     expect(normalizeStaffRole('')).toBeNull();
   });

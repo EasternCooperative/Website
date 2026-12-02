@@ -825,15 +825,17 @@ describe('event staff', () => {
   });
   const columns = (c: Element) => [...c.querySelectorAll('thead th')].map((th) => th.textContent ?? '');
 
-  it('counts staff roles under their own scope, never in the leading total', async () => {
+  it('shows staff types after the teaching ones, and keeps them out of the leading total', async () => {
     const c = await open();
-    expect(columns(c).join('|')).not.toContain('Registration');
+    const all = columns(c);
+    expect(all.indexOf('Registration')).toBeGreaterThan(all.indexOf('Music'));
+    expect(all.indexOf('Registration')).toBeLessThan(all.indexOf('Total'));
     await click(radio(c, 'scope', 'staff'));
     const cols = columns(c).join('|');
     expect(cols).toContain('Registration');
     expect(cols).toContain('Coordination');
     expect(cols).not.toContain('Games');
-    await click(radio(c, 'scope', 'all'));
+    await click(radio(c, 'scope', 'class'));
     expect(columns(c).join('|')).not.toContain('Registration');
   });
 

@@ -2,13 +2,24 @@
 // the browser from what the tool already holds (roles, events, outreach, locations), and every
 // score comes with the words that explain it. Nothing is hidden because of a score.
 
+import { COORDINATION_RELATED } from './model';
 import type { Data, EventRow, Expertise, Outreach, Person, PersonLocation, Role, Scope } from './model';
+
+export type SlotKind = 'class' | 'activity' | 'coordination';
 
 export interface Brief {
   /** Where, and optionally when. Staffing does not depend on how long the event runs. */
   venue: string | null;
   date: string | null;
   type: string;
+  /**
+   * What kind of slot it is: a class, an activity, or program coordination (running the Evening
+   * Sing, the closing program, and so on). Leaving it out counts every role in the type at its
+   * usual weight. With a class or activity chosen, roles of that kind count fully and the other
+   * counts for less. With program coordination, the type is the program: those who coordinated
+   * it count fully, and leaders of a related subject count a little.
+   */
+  kind?: SlotKind | null;
   /** The event whose coverage is on show. It only chooses what to look at: it never changes the ranking. */
   event?: number | null;
 }
@@ -121,12 +132,23 @@ export const text = (v: string | null | undefined): string => v ?? '';
 
 export const slotLabel = (b: Brief): string => b.type;
 
-/**
- * Weight of a role, relative to a class, whether someone led or helped. An evening program or
- * sing is worth three quarters of a class, and an activity half.
- */
-const PROGRAM_WEIGHT = 0.75;
+/** Weight of a role, relative to a class, whether someone led or helped. An activity is worth half. */
 const ACTIVITY_WEIGHT = 0.5;
+
+/** How much of its usual weight a role of the other kind (class or activity) is worth when the slot's kind is chosen. */
+const OTHER_KIND = 0.6;
+const kindWeight = (role: Scope, slot: SlotKind | null | undefined): number => {
+  const usual = role === 'activity' ? ACTIVITY_WEIGHT : 1;
+  if (!slot) return usual;
+  return role === slot ? 1 : usual * OTHER_KIND;
+};
+/** What leading the related subject (singing classes for the Evening Sing) is worth toward coordinating a program. */
+const RELATED_CREDIT = 0.3;
+
+const KIND_PHRASE: Record<'class' | 'activity', string> = {
+  class: 'a class',
+  activity: 'an activity',
+};
 
 const LED = new Set(['solo', 'partner']);
 
@@ -157,6 +179,9 @@ export function candidatesFor(
   // Any of venue, date, and type may be left out. A part that is left out is not scored, and
   // the weights of the parts that remain are shared out again, so no card shows an empty bar.
   const hasType = brief.type !== '';
+  // A program type can only be coordinated, so it counts as coordination even if the kind was left out.
+  const coordinating = brief.kind === 'coordination' || (!brief.kind && !!data.coordinationTypes?.includes(brief.type));
+  const relatedType = coordinating ? COORDINATION_RELATED[brief.type] : undefined;
   const hasVenue = !!brief.venue;
   const hasDate = !!brief.date;
   const activities = new Map(data.activities.map((a) => [a.id, a]));
@@ -237,20 +262,43 @@ export function candidatesFor(
     let timing = 0;
     let staffPoints = 0;
     let staffRoles = 0;
+    let programRoles = 0;
+    let ledExact = 0;
+    let ledOther = 0;
+    let lastExact = 0;
     for (const r of roles) {
       const a = activities.get(r.activity_id);
       const e = events.get(r.event_id);
       if (!a || !e) continue;
-      // Staff roles are not experience in what is being staffed, whatever is searched for.
-      if (a.scope === 'staff') {
-        staffRoles++;
-        staffPoints += LED.has(r.leadership_type) ? 1 : 0.5;
-        continue;
+      const isLed = LED.has(r.leadership_type);
+      let weight: number;
+      let exact = true;
+      if (a.scope === 'staff' || a.scope === 'coordination') {
+        // Staff roles are not experience in what is being staffed, whatever is searched for.
+        // The one exception is coordinating the very program being staffed.
+        if (!(coordinating && a.scope === 'coordination' && a.type === brief.type)) {
+          if (a.scope === 'coordination') programRoles++;
+          else staffRoles++;
+          staffPoints += isLed ? 1 : 0.5;
+          continue;
+        }
+        weight = 1;
+      } else if (coordinating) {
+        // Leading the related subject counts a little toward coordinating the program.
+        if (!relatedType || a.type !== relatedType) continue;
+        weight = RELATED_CREDIT * (a.scope === 'activity' ? ACTIVITY_WEIGHT : 1);
+        exact = false;
+      } else {
+        if (hasType && a.type !== brief.type) continue;
+        weight = kindWeight(a.scope, brief.kind);
+        exact = !brief.kind || a.scope === brief.kind;
       }
-      if (hasType && a.type !== brief.type) continue;
-      const weight = a.scope === 'activity' ? ACTIVITY_WEIGHT : a.scope === 'program' ? PROGRAM_WEIGHT : 1;
-      if (LED.has(r.leadership_type)) {
+      if (isLed) {
         led++;
+        if (exact) {
+          ledExact++;
+          lastExact = Math.max(lastExact, e.year);
+        } else ledOther++;
         points += weight;
         lastLed = Math.max(lastLed, e.year);
       } else points += weight / 2;
@@ -268,15 +316,33 @@ export function candidatesFor(
         key: 'experience',
         // Rises with every time led, and an expert mark fills it whatever the records say.
         value: expert ? 1 : diminishing(points, 6),
-        detail: led
-          ? `${expert ? `Marked an expert in ${brief.type}. ` : ''}Led${of} ${plural(led, 'time', 'times')}, last in ${lastLed}`
-          : expert
-            ? `Marked an expert in ${brief.type}`
-            : points
-              ? hasType
-                ? `Helped with ${brief.type}`
-                : 'Helped, never led'
-              : '',
+        detail: coordinating
+          ? ledExact
+            ? `${expert ? `Marked an expert in ${brief.type}. ` : ''}Coordinated ${brief.type} ${plural(ledExact, 'time', 'times')}, last in ${lastExact}${
+                ledOther ? `, and led ${relatedType} ${plural(ledOther, 'time', 'times')}` : ''
+              }`
+            : ledOther
+              ? `Never coordinated ${brief.type}. Led ${relatedType} ${plural(ledOther, 'time', 'times')}, counted for less`
+              : expert
+                ? `Marked an expert in ${brief.type}`
+                : points
+                  ? `Helped with ${brief.type}`
+                  : ''
+          : led
+            ? `${expert ? `Marked an expert in ${brief.type}. ` : ''}Led${of} ${plural(led, 'time', 'times')}, last in ${lastLed}${
+                brief.kind && ledOther
+                  ? ledExact
+                    ? `, ${ledOther} of them as another kind of slot (counted for less)`
+                    : `. Never led ${KIND_PHRASE[brief.kind as 'class' | 'activity']}, so counted for less`
+                  : ''
+              }`
+            : expert
+              ? `Marked an expert in ${brief.type}`
+              : points
+                ? hasType
+                  ? `Helped with ${brief.type}`
+                  : 'Helped, never led'
+                : '',
       },
       {
         key: 'availability',
@@ -330,7 +396,12 @@ export function candidatesFor(
       unavailable,
       lastContacted: lastContact ?? null,
       experience: points,
-      staffNote: staffRoles ? `Staffed ${plural(staffRoles, 'event role', 'event roles')}` : '',
+      staffNote: [
+        staffRoles ? `Staffed ${plural(staffRoles, 'event role', 'event roles')}` : '',
+        programRoles ? `Held ${plural(programRoles, 'program coordination role', 'program coordination roles')}` : '',
+      ]
+        .filter(Boolean)
+        .join(', '),
       ledHere,
       mentor: !!person.mentor,
       expert,

@@ -51,6 +51,30 @@ beforeEach(() => {
   `);
 });
 
+describe('program coordination', () => {
+  beforeEach(() => {
+    db.raw.exec(`
+      INSERT INTO activity_type (name, kind) VALUES ('Evening Sing', 'staff') ON CONFLICT DO NOTHING;
+      INSERT INTO activity (id, name, scope, type) VALUES (50, 'Evening Sing Coordinator', 'coordination', 'Evening Sing'), (51, 'Registrar', 'staff', 'Registration');
+      INSERT INTO role (person_id, activity_id, event_id, leadership_type) VALUES (2, 50, 1, 'solo'), (3, 51, 1, 'solo');
+    `);
+  });
+
+  it('is staff work: in the Event staff lane, not in the Activity stage', async () => {
+    const { body } = await get('journey');
+    expect(names(body.columns.staff.people).sort()).toEqual(['Ann Attendee', 'Vic Volunteer']);
+    expect(names(body.columns.activity.people)).not.toContain('Ann Attendee');
+  });
+
+  it('is counted with staff, never as roles led', () => {
+    const row = db.raw.prepare(
+      'SELECT roles_led, staff_roles, last_led_year FROM person_engagement WHERE person_id = ?'
+    );
+    expect(row.get(2)).toMatchObject({ roles_led: 0, staff_roles: 1, last_led_year: null });
+    expect(row.get(3)).toMatchObject({ roles_led: 0, staff_roles: 1 });
+  });
+});
+
 describe('stages', () => {
   it('derives the highest stage reached from the records', async () => {
     const { body } = await get('journey');
@@ -263,5 +287,27 @@ describe('event staff', () => {
     const again = (await get('bootstrap')).body;
     expect(again.staffTypes).toContain('Hospitality');
     expect(again.activityTypes).not.toContain('Hospitality');
+  });
+
+  it('lists program types apart from staff types, by the activities that hold them', async () => {
+    const post = (body: unknown) => call('activity', { method: 'POST', body: JSON.stringify(body) });
+    expect((await post({ name: 'Evening Sing Coordinator', scope: 'coordination', type: 'Evening Sing' })).status).toBe(
+      201
+    );
+    const { body } = await get('bootstrap');
+    expect(body.coordinationTypes).toContain('Evening Sing');
+    expect(body.coordinationTypes).not.toContain('Registration');
+    expect(body.staffTypes).not.toContain('Evening Sing');
+    expect(body.activityTypes).not.toContain('Evening Sing');
+
+    // A program type and a staff type cannot hold each other's roles.
+    expect((await post({ name: 'Greeter', scope: 'staff', type: 'Evening Sing' })).status).toBe(400);
+    expect((await post({ name: 'Door', scope: 'coordination', type: 'Registration' })).status).toBe(400);
+    expect((await post({ name: 'Dance', scope: 'class', type: 'Evening Sing' })).status).toBe(400);
+    // A new program becomes a program type once its first activity exists.
+    expect((await post({ name: 'Talent Show Coordinator', scope: 'coordination', type: 'Talent Show' })).status).toBe(
+      201
+    );
+    expect((await get('bootstrap')).body.coordinationTypes).toContain('Talent Show');
   });
 });
