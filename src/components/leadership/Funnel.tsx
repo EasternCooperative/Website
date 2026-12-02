@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { JOURNEY_STAGES, type JourneyFunnel, type JourneyLane } from './model';
 
 /** The two lanes beside the stages: they do not need leading first, so they have no share of the step above. */
@@ -75,8 +76,8 @@ export default function Funnel({
                   aria-hidden="true"
                 >
                   <span
-                    className={`block h-full rounded ${SIDE.has(s.id) ? 'bg-sky-600/70' : 'bg-(--aw-color-primary-strong)'}`}
-                    style={{ width: `${Math.max((n / top) * 100, n > 0 ? 1.5 : 0)}%` }}
+                    className={`ea-bar block h-full rounded ${SIDE.has(s.id) ? 'bg-sky-600/70' : 'bg-(--aw-color-primary-strong)'}`}
+                    style={{ width: `${Math.max((n / top) * 100, n > 0 ? 1.5 : 0)}%`, '--i': i } as CSSProperties}
                   />
                 </span>
                 <span className="tabular-nums">

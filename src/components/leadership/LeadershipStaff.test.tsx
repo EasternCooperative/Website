@@ -544,7 +544,7 @@ describe('bench depth', () => {
   it('flags thin types and counts mentors', async () => {
     const c = await open();
     const bench = c.querySelector('section[aria-label="Bench depth"]')!.textContent;
-    expect(bench).toContain('1 of 2, 1 mentor');
+    expect(bench).toContain('1 (1 mentor)');
     expect(bench).toContain('thin');
   });
 });
@@ -607,7 +607,7 @@ describe('odd data', () => {
     }));
     const c = await open();
     const bench = c.querySelector('section[aria-label="Bench depth"]')!;
-    expect(bench.textContent).toContain('4 of 4, 2 mentors');
+    expect(bench.textContent).toContain('4 (2 mentors)');
     expect(bench.innerHTML).not.toContain('bg-amber-500" style="width: 100%');
   });
 });

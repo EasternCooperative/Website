@@ -58,6 +58,26 @@ export function ErrorNote({ message }: { message: string | null }) {
   );
 }
 
+/**
+ * A placeholder shaped like what is coming, so the page does not jump when it arrives. It stays
+ * invisible for a beat, so a fast answer never flashes it. The label is read out once to screen readers.
+ */
+export function Loading({ label = 'Loading', lines = 4 }: { label?: string; lines?: number }) {
+  return (
+    <div role="status" className="ea-loading space-y-2 py-1">
+      <span className="sr-only">{label}</span>
+      {Array.from({ length: lines }, (_, i) => (
+        <div
+          key={i}
+          aria-hidden="true"
+          className="ea-skeleton h-5 rounded"
+          style={{ width: `${92 - ((i * 17) % 38)}%` }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700">

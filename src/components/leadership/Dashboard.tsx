@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Icon, Legend, PersonTags, RoleCounts, TONES } from './marks';
 import {
   STATUSES,
@@ -250,14 +250,15 @@ export default function Dashboard({
             </tr>
           </thead>
           <tbody>
-            {visible.map((row) => {
+            {visible.map((row, i) => {
               const selected = row.person.id === selectedId;
               const dim = row.person.status === 'inactive' ? 'text-muted' : '';
               return (
                 <tr
                   key={row.person.id}
                   onClick={() => onSelect(row.person.id)}
-                  className={`group cursor-pointer ${dim} [&>*]:border-t [&>*]:border-gray-200 dark:[&>*]:border-gray-700`}
+                  style={{ '--i': i } as CSSProperties}
+                  className={`ea-rise group cursor-pointer ${dim} [&>*]:border-t [&>*]:border-gray-200 dark:[&>*]:border-gray-700`}
                 >
                   <th
                     scope="row"

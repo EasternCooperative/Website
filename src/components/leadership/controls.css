@@ -44,3 +44,65 @@
 .engagement-app :is(select, input:not([type='checkbox'], [type='radio']), textarea):not(:disabled):hover {
   border-color: color-mix(in srgb, var(--aw-color-text-default) 55%, transparent);
 }
+
+/*
+ * Motion for loading and for data arriving. Skeletons wait a beat before showing, bars grow from
+ * the left and glide when a filter changes their length, and new rows rise in a short stagger.
+ * All of it is off for people who ask for less motion.
+ */
+@keyframes ea-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes ea-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ea-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes ea-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.engagement-app .ea-loading {
+  animation: ea-appear 200ms ease 150ms backwards;
+}
+.engagement-app .ea-skeleton {
+  background:
+    linear-gradient(
+        90deg,
+        transparent 25%,
+        color-mix(in srgb, var(--aw-color-primary) 16%, transparent) 50%,
+        transparent 75%
+      )
+      0 0 / 200% 100%,
+    color-mix(in srgb, var(--aw-color-primary) 9%, transparent);
+  animation: ea-shimmer 1.4s linear infinite;
+}
+
+.engagement-app .ea-bar {
+  transform-origin: left center;
+  transition: width 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ea-bar-grow 700ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 60ms) backwards;
+}
+.engagement-app .ea-rise {
+  animation: ea-rise 260ms ease-out calc(min(var(--i, 0), 10) * 30ms) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .engagement-app .ea-loading,
+  .engagement-app .ea-skeleton,
+  .engagement-app .ea-bar,
+  .engagement-app .ea-rise {
+    animation: none;
+    transition: none;
+  }
+}

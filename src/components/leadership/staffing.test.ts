@@ -277,8 +277,8 @@ describe('benchDepth', () => {
   it('counts active people who led each type lately, thinnest first', () => {
     const d = benchDepth(data, '2026-11-20');
     expect(d.map((x) => x.type)).toEqual(['Music', 'Dancing', 'Games']);
-    expect(d.find((x) => x.type === 'Games')).toEqual({ type: 'Games', ready: 3, ever: 5, mentors: 1 });
-    expect(d.find((x) => x.type === 'Music')).toEqual({ type: 'Music', ready: 0, ever: 0, mentors: 0 });
+    expect(d.find((x) => x.type === 'Games')).toEqual({ type: 'Games', ready: 3, mentors: 1 });
+    expect(d.find((x) => x.type === 'Music')).toEqual({ type: 'Music', ready: 0, mentors: 0 });
   });
 });
 
