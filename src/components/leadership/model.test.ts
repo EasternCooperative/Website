@@ -505,17 +505,21 @@ describe('staff roles in the people table', () => {
     expect(kind(data)).toBeNull();
   });
 
-  it('shows someone who has only been staff even when their status is hidden', () => {
+  it('lists someone who has only been staff by their status, like everyone else', () => {
     const only: Data = {
       ...staffed,
-      people: [...staffed.people, person(77, 'Only Staff', 'inactive')],
-      roles: [...staffed.roles, { ...staffed.roles[staffed.roles.length - 1], id: 991, person_id: 77 }],
+      people: [...staffed.people, person(77, 'Only Staff', 'inactive'), person(78, 'Active Staff', 'active')],
+      roles: [
+        ...staffed.roles,
+        { ...staffed.roles[staffed.roles.length - 1], id: 991, person_id: 77 },
+        { ...staffed.roles[staffed.roles.length - 1], id: 992, person_id: 78 },
+      ],
     };
-    const ids = (scope: Filters['scope']) =>
-      filterRows(buildRows(only), { ...DEFAULT_FILTERS, scope }).map((r) => r.person.id);
-    expect(ids('all')).toContain(77);
-    expect(ids('staff')).toContain(77);
-    expect(ids('class')).not.toContain(77);
+    const ids = (statuses: Filters['statuses']) =>
+      filterRows(buildRows(only), { ...DEFAULT_FILTERS, statuses, scope: 'all' }).map((r) => r.person.id);
+    expect(ids(['active', 'hiatus'])).toContain(78);
+    expect(ids(['active', 'hiatus'])).not.toContain(77); // inactive stays hidden until asked for
+    expect(ids(['inactive'])).toContain(77);
   });
 });
 

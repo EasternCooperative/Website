@@ -353,13 +353,11 @@ export interface Filters {
 }
 export const DEFAULT_FILTERS: Filters = { query: '', statuses: ['active', 'hiatus'], mentorsOnly: false, scope: 'all' };
 
-export function filterRows(rows: PersonRow[], { query, statuses, mentorsOnly, scope }: Filters): PersonRow[] {
+export function filterRows(rows: PersonRow[], { query, statuses, mentorsOnly }: Filters): PersonRow[] {
   const q = query.trim().toLowerCase();
   return rows.filter(
     (r) =>
-      // Someone who has only been on event staff is a leading status in name only, so they always show.
-      (statuses.includes(r.person.status) ||
-        ((scope === 'all' || scope === 'staff') && r.staffTotal > 0 && r.total === 0)) &&
+      statuses.includes(r.person.status) &&
       (!mentorsOnly || r.person.mentor === 1) &&
       (!q || r.person.name.toLowerCase().includes(q))
   );
