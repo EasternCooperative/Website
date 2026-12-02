@@ -11,7 +11,7 @@ import {
 import Funnel from './Funnel';
 import MarbleFunnel from './MarbleFunnel';
 import JourneyStrip from './JourneyStrip';
-import { ErrorNote, Field, PanelFrame, Split, inputCls, linkBtn, primaryBtn, useAction } from './forms';
+import { ErrorNote, Field, Loading, PanelFrame, Split, inputCls, linkBtn, primaryBtn, useAction } from './forms';
 import type { MarbleRow } from './marbles';
 import { PersonTags } from './marks';
 import {
@@ -322,7 +322,7 @@ export default function JourneyView({
       list={
         <div>
           <ErrorNote message={error} />
-          {!board && !error && <p className="text-sm text-muted">Loading…</p>}
+          {!board && !error && <Loading label="Loading the journey" lines={6} />}
           {board && (
             <>
               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -399,7 +399,7 @@ export default function JourneyView({
                   aria-label="Marble funnel"
                   className="mb-3 rounded-xl border border-gray-200 p-3 dark:border-gray-700"
                 >
-                  {!marbles && <p className="text-sm text-muted">Loading…</p>}
+                  {!marbles && <Loading label="Loading the funnel" lines={3} />}
                   {marbles && (
                     <MarbleFunnel
                       people={marbles}

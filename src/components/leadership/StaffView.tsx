@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { createOutreach, createVenue, deleteOutreach, markExpert, saveOutreach, unmarkExpert } from './api';
 import CoverageView from './CoverageView';
 import { ErrorNote, inputCls, linkBtn, secondaryBtn, useAction } from './forms';
@@ -69,7 +69,7 @@ function FitBars({ c }: { c: Candidate }) {
       className="mt-2 grid gap-x-2 gap-y-1"
       style={{ gridTemplateColumns: `repeat(${c.segments.length}, minmax(0, 1fr))` }}
     >
-      {c.segments.map((s) => (
+      {c.segments.map((s, idx) => (
         <div key={s.key} title={SEGMENT_HINT[s.key]}>
           <dt className="text-[0.7rem] uppercase tracking-wide text-muted">
             <span className="hidden sm:inline">{SEGMENT_NAMES[s.key]}</span>
@@ -81,8 +81,8 @@ function FitBars({ c }: { c: Candidate }) {
           <dd className="mt-0.5">
             <span className="block h-1.5 overflow-hidden rounded bg-primary/10" aria-hidden="true">
               <span
-                className="block h-full rounded bg-(--aw-color-primary-strong)"
-                style={{ width: `${Math.round(s.value * 100)}%` }}
+                className="ea-bar block h-full rounded bg-(--aw-color-primary-strong)"
+                style={{ width: `${Math.round(s.value * 100)}%`, '--i': idx } as CSSProperties}
               />
             </span>
             <span className="sr-only">{Math.round(s.value * 100)} percent. </span>
@@ -150,8 +150,10 @@ function CandidateCard({
   onSaidNo,
   onAway,
   onBack,
+  index,
 }: {
   c: Candidate;
+  index: number;
   busy: boolean;
   type: string;
   venueLabel: (id: string) => string;
@@ -164,7 +166,10 @@ function CandidateCard({
 }) {
   const why = c.segments.map((s) => s.detail).filter(Boolean);
   return (
-    <li className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+    <li
+      style={{ '--i': index } as CSSProperties}
+      className="ea-rise rounded-xl border border-gray-200 p-3 dark:border-gray-700"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -330,7 +335,7 @@ export default function StaffView({
     [o.slot, o.venue_id ? venueLabel(o.venue_id) : null, o.plan_date].filter(Boolean).join(' · ') || 'No details';
   const nameOf = (id: number) => data.people.find((p) => p.id === id)?.name ?? 'Someone';
   const shown = showAll ? candidates : candidates.slice(0, FIRST);
-  const topDepth = Math.max(...depth.map((d) => d.ever), 1);
+  const topDepth = Math.max(...depth.map((d) => d.ready), 1);
   const used: SegmentKey[] = [
     'experience',
     'availability',
@@ -677,9 +682,10 @@ export default function StaffView({
                 </p>
               )}
               <ul className="space-y-3">
-                {shown.map((c) => (
+                {shown.map((c, i) => (
                   <CandidateCard
                     key={c.person.id}
+                    index={i}
                     c={c}
                     busy={act.busy}
                     type={b.type}
@@ -795,10 +801,11 @@ export default function StaffView({
           <section aria-label="Bench depth" className="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
             <h2 className="font-heading text-heading text-lg">Bench depth</h2>
             <p className="mb-2 text-xs text-muted">
-              Active people who led each type in the last five years. Thinnest first. Click a type to staff it.
+              Active people who led each type in the last five years; the darker part of a bar is mentors. Thinnest
+              first. Click a type to staff it.
             </p>
             <ul className="space-y-1">
-              {depth.map((d) => (
+              {depth.map((d, i) => (
                 <li key={d.type}>
                   <button
                     type="button"
@@ -807,15 +814,19 @@ export default function StaffView({
                     className="grid w-full grid-cols-[6.5rem_1fr_auto] items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-primary/5"
                   >
                     <span className={b.type === d.type ? 'font-semibold text-primary' : ''}>{d.type}</span>
-                    <span className="h-2 overflow-hidden rounded bg-primary/10" aria-hidden="true">
+                    <span className="h-2.5 overflow-hidden rounded bg-primary/10" aria-hidden="true">
                       <span
-                        className={`block h-full rounded ${d.ready < 3 ? 'bg-amber-500' : 'bg-(--aw-color-primary-strong)'}`}
-                        style={{ width: `${(d.ready / topDepth) * 100}%` }}
-                      />
+                        className={`ea-bar flex h-full overflow-hidden rounded ${d.ready < 3 ? 'bg-amber-500' : 'bg-(--aw-color-primary-strong)'}`}
+                        style={{ width: `${(d.ready / topDepth) * 100}%`, '--i': i } as CSSProperties}
+                      >
+                        {d.mentors > 0 && (
+                          <span className="h-full bg-black/35" style={{ width: `${(d.mentors / d.ready) * 100}%` }} />
+                        )}
+                      </span>
                     </span>
                     <span className="tabular-nums text-muted">
-                      <strong className="text-default">{d.ready}</strong> of {d.ever}
-                      {d.mentors > 0 && `, ${d.mentors} ${d.mentors === 1 ? 'mentor' : 'mentors'}`}
+                      <strong className="text-default">{d.ready}</strong>
+                      {d.mentors > 0 && ` (${d.mentors} ${d.mentors === 1 ? 'mentor' : 'mentors'})`}
                       {d.ready < 3 && <span className="sr-only"> (thin)</span>}
                     </span>
                   </button>

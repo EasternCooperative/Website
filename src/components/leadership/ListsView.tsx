@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { ApiError, createOutreach, getEngagement } from './api';
-import { ErrorNote, Split, inputCls, linkBtn, secondaryBtn, surfaceHover, useAction } from './forms';
+import { ErrorNote, Loading, Split, inputCls, linkBtn, secondaryBtn, surfaceHover, useAction } from './forms';
 import { PersonTags } from './marks';
 import {
   LISTS,
@@ -261,7 +261,7 @@ export default function ListsView({
           </div>
 
           <ErrorNote message={loadError ?? act.error} />
-          {!page && !loadError && <p className="text-sm text-muted">Loading…</p>}
+          {!page && !loadError && <Loading label="Loading the list" lines={5} />}
           {page && (
             <p className="mb-2 text-sm text-muted" aria-live="polite">
               {page.total} {page.total === 1 ? 'person' : 'people'}
@@ -274,11 +274,15 @@ export default function ListsView({
           )}
           {rows.length > 0 && (
             <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
-              {shown.map((r) => {
+              {shown.map((r, i) => {
                 const p = data.people.find((x) => x.id === r.person_id);
                 const note = outreachNote(data, r.person_id, list.goal);
                 return (
-                  <li key={r.person_id} className={`px-3 py-2.5 ${selectedId === r.person_id ? 'bg-primary/10' : ''}`}>
+                  <li
+                    key={r.person_id}
+                    style={{ '--i': i } as CSSProperties}
+                    className={`ea-rise px-3 py-2.5 ${selectedId === r.person_id ? 'bg-primary/10' : ''}`}
+                  >
                     <div className="flex flex-wrap items-baseline gap-x-2">
                       <button
                         type="button"

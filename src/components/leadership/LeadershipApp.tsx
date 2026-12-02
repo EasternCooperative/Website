@@ -4,7 +4,7 @@ import { ApiError, loadAll } from './api';
 import Dashboard from './Dashboard';
 import ActivitiesView from './ActivitiesView';
 import EventsView from './EventsView';
-import { Split, tabCls } from './forms';
+import { Loading, Split, tabCls } from './forms';
 import JourneyView from './JourneyView';
 import StaffView from './StaffView';
 import ListsView from './ListsView';
@@ -126,7 +126,7 @@ export default function LeadershipApp() {
           {error}
         </p>
       )}
-      {!data && !error && <p className="text-muted">Loading…</p>}
+      {!data && !error && <Loading label="Loading the leadership data" lines={6} />}
 
       {data && (
         <>

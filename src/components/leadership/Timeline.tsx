@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError, getTimeline } from './api';
-import { ErrorNote, Section, linkBtn } from './forms';
+import { ErrorNote, Loading, Section, linkBtn } from './forms';
 import { describeItem, dollars, formatPartialDate, groupByYear, type Timeline as TimelineData } from './model';
 
 const FIRST = 12;
@@ -38,7 +38,7 @@ export default function Timeline({ personId, refresh }: { personId: number; refr
   return (
     <Section title="Timeline">
       <ErrorNote message={error} />
-      {!timeline && !error && <p className="text-sm text-muted">Loading…</p>}
+      {!timeline && !error && <Loading label="Loading the timeline" lines={3} />}
       {timeline && (
         <>
           {hasGifts && giving && (

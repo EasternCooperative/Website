@@ -418,8 +418,7 @@ export interface Depth {
   type: string;
   /** Active people who led this type in the last five years. */
   ready: number;
-  /** Everyone who has ever led it. */
-  ever: number;
+  /** How many of those are mentors. */
   mentors: number;
 }
 
@@ -450,7 +449,7 @@ export function benchDepth(data: Data, today: string): Depth[] {
         if (p.mentor) mentors++;
       }
     }
-    depth.push({ type, ready, ever: t.size, mentors });
+    depth.push({ type, ready, mentors });
   }
   return depth.sort((a, b) => a.ready - b.ready || a.type.localeCompare(b.type));
 }
