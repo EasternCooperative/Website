@@ -11,8 +11,10 @@
 // Without --sql this is a dry run. It writes review files into <export-dir>:
 //   program-merge.csv    activity, scope, type, roles, becomes, convert
 //                        Every leading activity whose name looks like a program. Fill the
-//                        "convert" column with "yes" for the ones that really are the program
-//                        itself. "Late Night Dances" leads dances, so leave it blank.
+//                        "convert" column with "yes" for the ones to convert. "becomes" is
+//                        a suggestion you can change: name another coordination activity,
+//                        or two joined with " + " when one record is really two roles. A name
+//                        that is new takes the type of the program it matches.
 //                        Your edits are kept on the next run.
 //   program-overlap.csv  person, event, leading activity, as, coordination, as, keeps
 //                        Read only. Everyone who would otherwise be counted twice.
@@ -24,7 +26,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { csv, norm, parseCsv, sql } from './lib/leadership-history.mjs';
-import { planMerge, programLookalikes, stronger } from './lib/program-consolidation.mjs';
+import { parseBecomes, planMerge, programLookalikes, stronger } from './lib/program-consolidation.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -44,7 +46,7 @@ db.exec(readFileSync(backup, 'utf8'));
 const activities = db.prepare('SELECT id, name, scope, type FROM activity WHERE deleted_at IS NULL').all();
 const roles = db
   .prepare(
-    `SELECT r.id, r.person_id, r.activity_id, r.event_id, r.leadership_type, p.name AS person, e.name AS event, e.year
+    `SELECT r.id, r.person_id, r.activity_id, r.event_id, r.leadership_type, r.how_it_went, r.source, p.name AS person, e.name AS event, e.year
        FROM role r JOIN person p ON p.id = r.person_id JOIN event e ON e.id = r.event_id
       WHERE r.deleted_at IS NULL`
   )
@@ -77,16 +79,24 @@ write(
     a.scope,
     a.type,
     roleCount(a.id),
-    target.name,
+    saved.get(norm(a.name))?.becomes || target.name,
     saved.get(norm(a.name))?.convert ?? '',
   ])
 );
 
-const converting = new Map(
-  lookalikes
-    .filter(({ activity: a }) => /^y/i.test(saved.get(norm(a.name))?.convert ?? ''))
-    .map(({ activity: a, target }) => [a.id, target])
-);
+const converting = new Map();
+for (const { activity: a, target } of lookalikes) {
+  const mark = saved.get(norm(a.name));
+  if (!/^y/i.test(mark?.convert ?? '')) continue;
+  const targets = mark?.becomes ? parseBecomes(mark.becomes) : [target];
+  if (!targets) {
+    console.error(
+      `"${a.name}": cannot read "${mark.becomes}" as coordination activities. Use names like "Evening Sing Coordinator".`
+    );
+    process.exit(1);
+  }
+  converting.set(a.id, targets);
+}
 const plan = planMerge(roles, converting, coordinationRoles);
 
 // ---- Overlap report: who would be counted twice ----------------------------------------
@@ -95,21 +105,22 @@ const activityName = new Map(activities.map((a) => [a.id, a.name]));
 write(
   'program-overlap.csv',
   ['person', 'event', 'leading activity', 'as', 'coordination', 'as', 'keeps'],
-  plan.drops.map((id) => {
+  plan.drops.flatMap((id) => {
     const r = byId.get(id);
-    const target = converting.get(r.activity_id);
-    const held = coordinationRoles.find(
-      (c) => c.person_id === r.person_id && c.event_id === r.event_id && c.activity_name === target.name
-    );
-    return [
-      r.person,
-      r.event,
-      activityName.get(r.activity_id),
-      r.leadership_type,
-      target.name,
-      held?.leadership_type ?? '(also being moved)',
-      held ? stronger(r.leadership_type, held.leadership_type) : r.leadership_type,
-    ];
+    return converting.get(r.activity_id).map((target) => {
+      const held = coordinationRoles.find(
+        (c) => c.person_id === r.person_id && c.event_id === r.event_id && c.activity_name === target.name
+      );
+      return [
+        r.person,
+        r.event,
+        activityName.get(r.activity_id),
+        r.leadership_type,
+        target.name,
+        held?.leadership_type ?? '(also being moved)',
+        held ? stronger(r.leadership_type, held.leadership_type) : r.leadership_type,
+      ];
+    });
   })
 );
 
@@ -125,12 +136,23 @@ if (sqlOut) {
   const targetId = (t) =>
     `(SELECT id FROM activity WHERE name = ${sql(t.name)} AND scope = 'coordination' AND deleted_at IS NULL ORDER BY id LIMIT 1)`;
   const seen = new Set();
-  for (const { target } of plan.moves) {
+  for (const { target } of [...plan.moves, ...plan.inserts, ...plan.merges]) {
     if (seen.has(target.name)) continue;
     seen.add(target.name);
     out.push(
       `INSERT OR IGNORE INTO activity_type (name, kind) VALUES (${sql(target.type)}, 'staff');`,
       `INSERT INTO activity (name, scope, type) SELECT ${sql(target.name)}, 'coordination', ${sql(target.type)} WHERE NOT EXISTS (SELECT 1 FROM activity WHERE name = ${sql(target.name)} AND scope = 'coordination' AND deleted_at IS NULL);`
+    );
+  }
+  for (const { role: r, target } of plan.moves) {
+    out.push(
+      `UPDATE role SET activity_id = ${targetId(target)}, updated_at = ${NOW} WHERE id = ${r.id} AND person_id = ${r.person_id} AND activity_id = ${r.activity_id} AND event_id = ${r.event_id} AND deleted_at IS NULL;`
+    );
+  }
+  for (const { role: r, target } of plan.inserts) {
+    // A second role for the same person and event (a record that was really two roles).
+    out.push(
+      `INSERT OR IGNORE INTO role (person_id, activity_id, event_id, leadership_type, how_it_went, source) SELECT ${r.person_id}, ${targetId(target)}, ${r.event_id}, ${sql(r.leadership_type)}, ${sql(r.how_it_went)}, ${sql(r.source)} WHERE EXISTS (SELECT 1 FROM person WHERE id = ${r.person_id} AND deleted_at IS NULL);`
     );
   }
   for (const m of plan.merges) {
@@ -140,11 +162,6 @@ if (sqlOut) {
       : `person_id = ${m.person_id} AND event_id = ${m.event_id} AND activity_id = ${targetId(m.target)}`;
     out.push(
       `UPDATE role SET leadership_type = ${sql(m.leadership_type)}, updated_at = ${NOW} WHERE ${where} AND deleted_at IS NULL;`
-    );
-  }
-  for (const { role: r, target } of plan.moves) {
-    out.push(
-      `UPDATE role SET activity_id = ${targetId(target)}, updated_at = ${NOW} WHERE id = ${r.id} AND person_id = ${r.person_id} AND activity_id = ${r.activity_id} AND event_id = ${r.event_id} AND deleted_at IS NULL;`
     );
   }
   for (const id of plan.drops) {
@@ -159,7 +176,9 @@ if (sqlOut) {
 }
 
 console.log(`Activities that look like programs: ${lookalikes.length} (${converting.size} marked to convert)`);
-console.log(`Roles: ${plan.moves.length} move, ${plan.drops.length} would have been counted twice and are merged away`);
+console.log(
+  `Roles: ${plan.moves.length} move, ${plan.inserts.length} added for a second role, ${plan.drops.length} would have been counted twice and are merged away`
+);
 console.log(
   wrote ? `Wrote ${sqlOut}` : 'Dry run: fill in the convert column in program-merge.csv, then run again with --sql.'
 );
