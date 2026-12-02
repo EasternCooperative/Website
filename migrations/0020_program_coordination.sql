@@ -27,18 +27,18 @@ ALTER TABLE activity DROP COLUMN scope_old;
 -- program type when it holds coordination activities, so the scope is the only place that says so.
 -- Only the types the converted activities need are created here: the staff importer and the
 -- Activities tab add a program (Closing Program, say) along with its first activity.
-CREATE TEMP TABLE program_type AS
-SELECT DISTINCT CASE
-  WHEN name LIKE '%Evening Sing%' THEN 'Evening Sing'
-  WHEN name LIKE '%Evening Program%' THEN 'Evening Program'
-  WHEN name LIKE '%Live Music%' THEN 'Live Music'
-  WHEN name LIKE '%Late Night%' THEN 'Late Night'
-  WHEN name LIKE '%Programs for All%' THEN 'Programs for All'
-  WHEN name LIKE '%Closing Program%' THEN 'Closing Program'
-END AS name
-FROM activity WHERE scope = 'coordination' AND type = 'Program';
-INSERT OR IGNORE INTO activity_type (name, kind) SELECT name, 'staff' FROM program_type WHERE name IS NOT NULL;
-DROP TABLE program_type;
+INSERT OR IGNORE INTO activity_type (name, kind)
+SELECT DISTINCT t, 'staff' FROM (
+  SELECT CASE
+    WHEN name LIKE '%Evening Sing%' THEN 'Evening Sing'
+    WHEN name LIKE '%Evening Program%' THEN 'Evening Program'
+    WHEN name LIKE '%Live Music%' THEN 'Live Music'
+    WHEN name LIKE '%Late Night%' THEN 'Late Night'
+    WHEN name LIKE '%Programs for All%' THEN 'Programs for All'
+    WHEN name LIKE '%Closing Program%' THEN 'Closing Program'
+  END AS t
+  FROM activity WHERE scope = 'coordination' AND type = 'Program'
+) WHERE t IS NOT NULL;
 UPDATE activity SET type = CASE
   WHEN name LIKE '%Evening Sing%' THEN 'Evening Sing'
   WHEN name LIKE '%Evening Program%' THEN 'Evening Program'
