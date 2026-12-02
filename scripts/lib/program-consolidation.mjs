@@ -20,9 +20,32 @@ export function programLookalikes(activities) {
   for (const a of activities) {
     if (!LEADING.has(a.scope)) continue;
     const target = COORDINATION_ACTIVITIES.find((c) => c.match.test(a.name));
-    if (target) out.push({ activity: a, target });
+    if (target) out.push({ activity: a, target: { name: target.name, type: target.type } });
   }
   return out;
+}
+
+/**
+ * A coordination activity named in the review file. Known ones come from the staff importer's
+ * list; a new name (say "Late Night Dance Coordinator") takes the type of the program its name
+ * matches, so it lands under the right program. Returns null for a name that fits no program.
+ */
+export function resolveTarget(name) {
+  const clean = name.trim();
+  const known = COORDINATION_ACTIVITIES.find((c) => c.name.toLowerCase() === clean.toLowerCase());
+  if (known) return { name: known.name, type: known.type };
+  const like = COORDINATION_ACTIVITIES.find((c) => c.match.test(clean));
+  return like ? { name: clean, type: like.type } : null;
+}
+
+/** "Evening Program Coordinator + Evening Sing Coordinator": one activity that is really two roles. */
+export function parseBecomes(text) {
+  const names = text
+    .split('+')
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const targets = names.map(resolveTarget);
+  return targets.every(Boolean) && targets.length ? targets : null;
 }
 
 const STRENGTH = { solo: 3, partner: 3, assisting: 1 };
@@ -31,42 +54,53 @@ export const stronger = (a, b) => (STRENGTH[a] > STRENGTH[b] ? a : b);
 /**
  * What to do with each role on the activities being converted. `roles` are live roles
  * ({ id, person_id, activity_id, event_id, leadership_type }), `converting` maps an activity id
- * to its target ({ name, type }), and `existing` is every live role on a coordination activity.
- * Returns { moves, merges, drops }:
- *   moves   role id -> target, when the person has nothing there yet for that event
- *   merges  the strength to give the person's existing target role (or the first moved one)
- *   drops   role ids to retire, because the person already holds that program for that event
+ * to its targets (a list: one activity can be two roles), and `existing` is every live role on a
+ * coordination activity. Returns { moves, inserts, merges, drops }:
+ *   moves    the role itself, repointed at its first free target
+ *   inserts  a copy of the role for each further target (a person with two roles)
+ *   merges   the stronger type to give a role the person already holds
+ *   drops    role ids to retire, because the person already holds every target that event
  * so nobody is counted twice for the same program at the same event.
  */
 export function planMerge(roles, converting, existing) {
-  const held = new Map(); // person|event|target -> { leadership_type, role: id or null (an existing role) }
+  const held = new Map(); // person|event|target -> { type, id: moved role id, or null for one already there }
   for (const r of existing)
     held.set(`${r.person_id}|${r.event_id}|${r.activity_name}`, { type: r.leadership_type, id: null });
   const moves = [];
+  const inserts = [];
   const merges = [];
   const drops = [];
   for (const r of roles) {
-    const target = converting.get(r.activity_id);
-    if (!target) continue;
-    const key = `${r.person_id}|${r.event_id}|${target.name}`;
-    const have = held.get(key);
-    if (!have) {
-      held.set(key, { type: r.leadership_type, id: r.id });
-      moves.push({ role: r, target });
+    const targets = converting.get(r.activity_id);
+    if (!targets) continue;
+    const free = [];
+    for (const target of targets) {
+      const key = `${r.person_id}|${r.event_id}|${target.name}`;
+      const have = held.get(key);
+      if (!have) {
+        free.push({ target, key });
+        continue;
+      }
+      if (STRENGTH[r.leadership_type] > STRENGTH[have.type]) {
+        merges.push({
+          person_id: r.person_id,
+          event_id: r.event_id,
+          target,
+          leadership_type: r.leadership_type,
+          movedId: have.id,
+        });
+        have.type = r.leadership_type;
+      }
+    }
+    if (!free.length) {
+      drops.push(r.id);
       continue;
     }
-    if (STRENGTH[r.leadership_type] > STRENGTH[have.type]) {
-      merges.push({
-        key,
-        person_id: r.person_id,
-        event_id: r.event_id,
-        target,
-        leadership_type: r.leadership_type,
-        movedId: have.id,
-      });
-      have.type = r.leadership_type;
-    }
-    drops.push(r.id);
+    free.forEach(({ target, key }, i) => {
+      held.set(key, { type: r.leadership_type, id: i === 0 ? r.id : null });
+      if (i === 0) moves.push({ role: r, target });
+      else inserts.push({ role: r, target });
+    });
   }
-  return { moves, merges, drops };
+  return { moves, inserts, merges, drops };
 }
