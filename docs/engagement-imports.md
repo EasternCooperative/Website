@@ -20,6 +20,29 @@ action cannot reach files on disk. Delete it after a successful load.
 - **Ask before production.** Rehearse on a copy of the production data, run twice, then
   take a backup and a Time Travel bookmark and ask for approval.
 
+## Leaders and staff for a new event
+
+Class leaders come from the event page's `classes`, staff from its `staff` list. Both importers
+read what the tracker holds from a fresh database export, so a re-run proposes only what is new.
+
+1. `wrangler d1 export ecrs-leadership --remote --output <dir>/ecrs-leadership.sql`, then
+   `wrangler d1 time-travel info ecrs-leadership` and note the bookmark.
+2. `node scripts/import-leadership-history.mjs <export-dir> --backup <dir>/ecrs-leadership.sql`
+   (dry run), fix the review CSVs it writes, then add `--sql <file>`. **Always pass `--backup`.**
+   Without it the importer falls back to the original sheet export and warns.
+3. `node scripts/import-event-staff.mjs <export-dir> --backup <dir>/ecrs-leadership.sql --sql <file>`.
+4. Both importers rehearse their SQL on the export and delete it if the load would break the
+   data: a dangling reference, a missing type, or someone newly counted as both leading and
+   coordinating one event. The row-count change is printed, so a surprise is easy to see.
+5. Programs (Evening Sing, Late Night, Closing Program, Programs for All, Live Music) are
+   coordinated, not led. A class that is really one is left out of the leading roles and listed
+   in `history-programs.csv`; record its coordinators through `staff-evidence.json` and the
+   staff importer. The list lives in `scripts/lib/program-mapping.mjs`.
+6. Apply with `wrangler d1 execute ecrs-leadership --remote --file <sql>` (no `BEGIN`/`COMMIT`;
+   D1 refuses them), after approval.
+7. Export again and run `node scripts/verify-leadership-data.mjs <new export>`. Re-run both
+   importers in dry run against it: they should report nothing new.
+
 ## Cognito event registrations
 
 1. **Pull** (resumable; Cognito rate-limits, so it is slow):

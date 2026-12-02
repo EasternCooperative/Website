@@ -2,11 +2,14 @@
 // Bootstraps the leadership tracker from historic event rosters
 // (src/data/events/*.md), so the dashboard starts with real history.
 //
-//   node scripts/import-leadership-history.mjs <export-dir> [--sql out.sql]
+//   node scripts/import-leadership-history.mjs <export-dir> --backup <ecrs-leadership.sql> [--sql out.sql]
 //
-// <export-dir> is the folder with the sheet export (people.json, activities.json,
-// events.json, roles.json), which stands for what the database already holds. It
-// must live OUTSIDE the repo: it and everything written here hold personal data.
+// <backup> is a recent `wrangler d1 export`. It is read into a throwaway local database and
+// stands for what the tracker already holds: people, activities (with their scope), events
+// (by site page), and roles. Always pass it. Without --backup the original sheet export in
+// <export-dir> (people.json, activities.json, events.json, roles.json) is used instead; that is
+// only right for the very first load, and a re-run on it would re-add everything since.
+// <export-dir> must live OUTSIDE the repo: it and everything written here hold personal data.
 //
 // Without --sql this is a dry run. It writes review files into <export-dir>, and
 // reads them back on the next run, so your edits are kept:
@@ -15,12 +18,15 @@
 //                        new people only. Anyone who last led in 2018 or later is
 //                        left BLANK for a person to decide; older ones get a proposal.
 //   history-name-overrides.json   { "raw name": "Canonical Name" }   optional
-// Also written, for reading only: history-events.csv, history-possible-duplicates.csv.
+// Also written, for reading only: history-events.csv, history-possible-duplicates.csv, and
+// history-programs.csv (classes that are really programs; add their coordinators through
+// staff-evidence.json and import-event-staff.mjs instead).
 //
 // --sql writes SQL that is safe to re-run (every insert checks first). It refuses
 // to run while any new person still has no status.
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { load } from 'js-yaml';
 import {
@@ -44,6 +50,8 @@ import {
   sql,
   tidy,
 } from './lib/leadership-history.mjs';
+import { rehearseFiles } from './lib/load-checks.mjs';
+import { programFor } from './lib/program-mapping.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -52,8 +60,9 @@ const flag = (name) => {
 };
 const dir = args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
 const sqlOut = flag('--sql');
+const backup = flag('--backup');
 if (!dir) {
-  console.error('usage: import-leadership-history.mjs <export-dir> [--sql out.sql]');
+  console.error('usage: import-leadership-history.mjs <export-dir> --backup <ecrs-leadership.sql> [--sql out.sql]');
   process.exit(2);
 }
 
@@ -76,22 +85,45 @@ const records = (sub) =>
     .map((f) => ({ id: f.replace(/\.md$/, ''), name: frontmatter(path.join(DATA, sub, f)).name }))
     .filter((r) => r.name);
 
-// What the database already holds, from the sheet export.
-const existingPeople = readJson('people.json', [])
-  .slice(1)
-  .map((r) => tidy(r[2]) || tidy(`${r[0]} ${r[1]}`));
-const existingActivities = new Map(
-  readJson('activities.json', [])
+// What the tracker already holds: the latest database export, or (first load only) the sheet export.
+let existingPeople, existingActivities, existingEvents, existingSites, sheetRoles;
+if (backup) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(backup, 'utf8'));
+  existingPeople = db
+    .prepare('SELECT name FROM person WHERE deleted_at IS NULL')
+    .all()
+    .map((r) => r.name);
+  existingActivities = new Map(
+    db
+      .prepare('SELECT name, scope, type, subtype FROM activity WHERE deleted_at IS NULL ORDER BY id DESC')
+      .all()
+      .map((a) => [norm(a.name), { name: a.name, scope: a.scope, ...normalizeType(a.type, a.subtype ?? '') }])
+  );
+  const events = db.prepare('SELECT name, year, site_event_id FROM event WHERE deleted_at IS NULL').all();
+  existingEvents = events.map((e) => ({ name: e.name, year: e.year }));
+  existingSites = new Map(events.filter((e) => e.site_event_id).map((e) => [e.site_event_id, e]));
+  sheetRoles = [];
+  db.close();
+} else {
+  console.warn('WARNING: no --backup, so the sheet export stands for the database. Only right for the first load.');
+  existingPeople = readJson('people.json', [])
     .slice(1)
-    .map((r) => [
-      norm(r[0]),
-      { name: tidy(r[0]), scope: String(r[1]).toLowerCase(), ...normalizeType(tidy(r[2]), tidy(r[3])) },
-    ])
-);
-const existingEvents = readJson('events.json', [])
-  .slice(1)
-  .map((r) => ({ name: tidy(r[1]), year: Number(r[2]) }));
-const sheetRoles = readJson('roles.json', []).slice(1);
+    .map((r) => tidy(r[2]) || tidy(`${r[0]} ${r[1]}`));
+  existingActivities = new Map(
+    readJson('activities.json', [])
+      .slice(1)
+      .map((r) => [
+        norm(r[0]),
+        { name: tidy(r[0]), scope: String(r[1]).toLowerCase(), ...normalizeType(tidy(r[2]), tidy(r[3])) },
+      ])
+  );
+  existingEvents = readJson('events.json', [])
+    .slice(1)
+    .map((r) => ({ name: tidy(r[1]), year: Number(r[2]) }));
+  existingSites = new Map();
+  sheetRoles = readJson('roles.json', []).slice(1);
+}
 const typesTable = readTable('history-types.csv');
 const statusTable = readTable('history-status.csv');
 
@@ -118,6 +150,7 @@ for (const file of readdirSync(path.join(DATA, 'events'))
   const title = tidy(d.title);
   if (slug.startsWith('e2e-')) skipped.push([slug, 'test fixture']);
   else if (start > today) skipped.push([slug, 'has not happened yet']);
+  else if (existingSites.has(slug)) skipped.push([slug, 'already in the database', d]);
   else if (existingEvents.some((e) => e.year === year && title.toLowerCase().includes(e.name.toLowerCase())))
     skipped.push([slug, 'already in the database', d]);
   else included.push({ slug, title, year, type: eventType(d.date, d.endDate), classes: d.classes });
@@ -125,6 +158,7 @@ for (const file of readdirSync(path.join(DATA, 'events'))
 
 // ---- Roles, activities, people ---------------------------------------------
 const activities = new Map(); // norm(name) -> info
+const programs = new Map(); // norm(name) -> a class that is really a program
 const people = new Map(); // norm(name) -> info
 const allRoles = [];
 
@@ -135,24 +169,33 @@ function noteActivity(rawName, year) {
     const known = existingActivities.get(key);
     const saved = typesTable.get(key);
     const guess = classifyActivity(rawName);
+    // A program is coordinated, not led (migration 0020): never turn it into a leading role.
+    const program = known?.scope === 'class' ? null : programFor(rawName);
+    if (program) programs.set(key, { name: tidy(rawName), coordinator: program.name, times: 0 });
     // The sheet wins, then whatever is saved in the review file, then the rules.
     // A saved row keeps its own subtype (blank included): only rules fill gaps.
     const refreshed = !known && saved?.type ? refreshProposal(saved, guess) : null;
-    const { type, subtype } = known
-      ? known
-      : refreshed
-        ? normalizeType(refreshed.type, refreshed.subtype)
-        : saved?.type
-          ? normalizeType(saved.type, saved.subtype)
-          : normalizeType(guess.type, guess.subtype);
+    const { type, subtype } = program
+      ? { type: SKIP, subtype: '' }
+      : known
+        ? known
+        : refreshed
+          ? normalizeType(refreshed.type, refreshed.subtype)
+          : saved?.type
+            ? normalizeType(saved.type, saved.subtype)
+            : normalizeType(guess.type, guess.subtype);
     if (type !== SKIP && !TYPES.includes(type)) problems.push(`"${tidy(rawName)}" has an unknown type "${type}"`);
     a = {
       name: known?.name ?? tidy(rawName),
-      existing: !!known,
+      existing: !!known && !program,
       skip: type === SKIP,
       type,
       subtype,
-      basis: known ? 'sheet' : refreshed?.basis || saved?.basis || (guess.rule ? `rule: ${guess.rule}` : 'no match'),
+      basis: program
+        ? `program: ${program.name}`
+        : known
+          ? 'sheet'
+          : refreshed?.basis || saved?.basis || (guess.rule ? `rule: ${guess.rule}` : 'no match'),
       times: 0,
       lastYear: year,
     };
@@ -185,7 +228,9 @@ function register(person, slug, year) {
 function collect(event, into) {
   for (const cls of event.classes) {
     const activity = noteActivity(cls.name, event.year);
-    if (activity.skip) continue; // marked SKIP in history-types.csv: not a class
+    const program = programs.get(norm(cls.name));
+    if (program) program.times++;
+    if (activity.skip) continue; // a program, or marked SKIP in history-types.csv: not a class
     for (const { person, leadership_type } of classRoles(cls, resolve)) {
       register(person, event.slug, event.year);
       into.push({ event: event.slug, activity: activity.name, person: person.name, leadership_type });
@@ -198,7 +243,7 @@ for (const e of included) collect(e, allRoles);
 const checks = [];
 let extraRoles = 0;
 for (const [slug, reason, d] of skipped) {
-  if (reason !== 'already in the database') continue;
+  if (reason !== 'already in the database' || backup) continue; // with a backup, a loaded event is left alone
   // Read-only: this event is not being imported, so it must not register anyone
   // or any class as new. (It once did, and created a person with no roles.)
   const mine = d.classes.flatMap((cls) =>
@@ -279,6 +324,11 @@ write(
     .map((p) => [p.name, p.status, p.mentor ? 'yes' : '', p.note, p.basis, p.events.size, p.roles, p.first, p.last])
 );
 write(
+  'history-programs.csv',
+  ['class', 'coordinator role', 'times'],
+  [...programs.values()].map((p) => [p.name, p.coordinator, p.times])
+);
+write(
   'history-possible-duplicates.csv',
   ['a', 'b'],
   nearDuplicates([...people.values()].map((p) => p.name).concat(existingPeople))
@@ -328,6 +378,16 @@ if (sqlOut && (problems.length || needStatus.length)) {
   }
   writeFileSync(sqlOut, out.join('\n') + '\n');
   wroteSql = true;
+  if (backup) {
+    const found = rehearseFiles(backup, sqlOut);
+    if (found.length) {
+      unlinkSync(sqlOut);
+      wroteSql = false;
+      console.error(`Removed ${sqlOut}: the rehearsal found problems.`);
+      for (const f of found) console.error(`  - ${f}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 // ---- Console summary (counts only: names stay in the review files) -----------
