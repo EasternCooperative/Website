@@ -211,7 +211,7 @@ export default function Dashboard({
             <span className={`font-semibold ${PROGRAM_TEXT}`}>Amber</span> columns are program coordination, such as the
             Evening Sing and the Closing Program. <span className={`font-semibold ${STAFF_TEXT}`}>Blue</span> columns
             are other staff roles, like business manager, registrar, tech, and snacks. Both are staff work, so neither
-            counts in Total or Last led.
+            counts in Total or Last led. Last staffed is the most recent year in either.
           </p>
         </div>
         <p className="text-sm text-muted" aria-live="polite">
@@ -227,7 +227,7 @@ export default function Dashboard({
               {columns.map((t) => header(`type:${t}`, t, 'z-10 min-w-[5.5rem]', textFor(t)))}
               {header('total', 'Total', 'z-10 text-right')}
               {header('recent', 'Last led')}
-              {showStaffed && header('staffed', 'Last staffed', 'z-10', STAFF_TEXT)}
+              {showStaffed && header('staffed', 'Last staffed')}
               <th
                 scope="col"
                 className="sticky top-0 z-10 min-w-[14rem] bg-[color-mix(in_srgb,var(--aw-color-text-default)_6%,var(--aw-color-bg-page))] px-2 py-2 text-left align-bottom font-semibold"
@@ -291,7 +291,7 @@ export default function Dashboard({
                   </td>
                   <td className={`px-2 py-2 align-top tabular-nums ${sortedCol('recent')}`}>{row.lastYear ?? ''}</td>
                   {showStaffed && (
-                    <td className={`px-2 py-2 align-top tabular-nums ${STAFF_TEXT} ${sortedCol('staffed')}`}>
+                    <td className={`px-2 py-2 align-top tabular-nums ${sortedCol('staffed')}`}>
                       {row.lastStaffYear ?? ''}
                     </td>
                   )}
