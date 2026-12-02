@@ -1,4 +1,5 @@
-import { STEP_YEARS, TARGET_LABELS, type JourneyRow } from './model';
+import { useId } from 'react';
+import { STEP_YEARS, TARGET_LABELS, type JourneyRow, type StepDetail } from './model';
 
 /**
  * Where one person is on the path: attended, volunteered, led an activity, led a class,
@@ -6,7 +7,15 @@ import { STEP_YEARS, TARGET_LABELS, type JourneyRow } from './model';
  * step they are aiming for. A filled dot is reached, a ring is not yet, a dashed ring is the
  * target. The words carry the meaning, so it reads without color.
  */
-export default function JourneyStrip({ row }: { row: JourneyRow }) {
+export default function JourneyStrip({
+  row,
+  details = {},
+}: {
+  row: JourneyRow;
+  /** What is behind a pill (by step id), shown on hover or keyboard focus. */
+  details?: Partial<Record<string, StepDetail>>;
+}) {
+  const uid = useId();
   const steps = [
     ...STEP_YEARS.map((s) => ({
       id: s.id as string,
@@ -32,11 +41,14 @@ export default function JourneyStrip({ row }: { row: JourneyRow }) {
     <ol aria-label="Journey" className="mt-3 flex flex-wrap gap-x-1 gap-y-2">
       {steps.map((s, i) => {
         const target = !s.reached && s.id === aimed;
+        const detail = s.reached ? details[s.id] : undefined;
         return (
-          <li key={s.id} className="flex items-center gap-1">
+          <li key={s.id} className="group relative flex items-center gap-1">
             {i > 0 && <span aria-hidden="true" className="mx-0.5 h-px w-3 bg-gray-300 dark:bg-gray-600" />}
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${
+              tabIndex={detail ? 0 : undefined}
+              aria-describedby={detail ? `${uid}-${s.id}` : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs focus-visible:outline-2 focus-visible:outline-primary ${
                 s.reached
                   ? 'border-transparent bg-primary/15 text-default'
                   : target
@@ -66,6 +78,21 @@ export default function JourneyStrip({ row }: { row: JourneyRow }) {
                 {s.reached && s.year ? <span className="text-muted"> {s.year}</span> : null}
               </span>
             </span>
+            {detail && (
+              <span
+                role="tooltip"
+                id={`${uid}-${s.id}`}
+                className="pointer-events-none invisible absolute left-0 top-full z-30 mt-1 w-72 max-w-[80vw] rounded-lg border border-gray-200 bg-page p-2 text-xs shadow-lg group-focus-within:visible group-hover:visible dark:border-gray-700"
+              >
+                <strong className="block">{detail.heading}</strong>
+                <ul className="mt-1 space-y-0.5">
+                  {detail.lines.map((l) => (
+                    <li key={l}>{l}</li>
+                  ))}
+                </ul>
+                {detail.more > 0 && <span className="mt-1 block text-muted">and {detail.more} more</span>}
+              </span>
+            )}
           </li>
         );
       })}

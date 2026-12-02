@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, render } from '../../__tests__/react';
+import JourneyStrip from './JourneyStrip';
+import { stepDetails, type Data, type JourneyRow } from './model';
+
+// Placeholder names only.
+const row = {
+  person_id: 1,
+  name: 'Person A',
+  status: 'active',
+  mentor: 0,
+  stage: 'class',
+  first_attended_year: 2020,
+  first_volunteer_year: 2021,
+  first_activity_year: 2022,
+  first_class_year: 2023,
+  first_service_year: null,
+  first_staff_year: 2024,
+  activities_led: 1,
+  classes_led: 2,
+  staff_led: 1,
+  volunteer_count: 1,
+  events_registered: 4,
+  service_terms: 0,
+  serving_now: 0,
+  on_board_now: 0,
+  last_active_year: 2024,
+  do_not_contact: 0,
+  target: null,
+  next_step: null,
+  due_on: null,
+  owner: null,
+} as JourneyRow;
+
+const data: Data = {
+  me: 'me@example.org',
+  level: 'standard',
+  isAdmin: false,
+  people: [{ id: 1, name: 'Person A', email: null, leader_slug: null, status: 'active', mentor: 0, notes: null }],
+  activities: [
+    { id: 1, name: 'Rounds', scope: 'class', type: 'Music', subtype: null },
+    { id: 2, name: 'Waltz', scope: 'class', type: 'Dancing', subtype: null },
+    { id: 3, name: 'Tag', scope: 'activity', type: 'Games', subtype: null },
+    { id: 4, name: 'Registrar', scope: 'staff', type: 'Registration', subtype: null },
+    { id: 5, name: 'Evening Sing Coordinator', scope: 'coordination', type: 'Evening Sing', subtype: null },
+  ],
+  events: [
+    { id: 1, name: 'Camp 2023', event_type: 'weekend', year: 2023 },
+    { id: 2, name: 'Camp 2024', event_type: 'weekend', year: 2024 },
+  ] as Data['events'],
+  roles: [
+    { id: 1, person_id: 1, activity_id: 1, event_id: 1, leadership_type: 'solo', how_it_went: null },
+    { id: 2, person_id: 1, activity_id: 2, event_id: 2, leadership_type: 'partner', how_it_went: null },
+    { id: 3, person_id: 1, activity_id: 2, event_id: 1, leadership_type: 'assisting', how_it_went: null }, // helped, not led
+    { id: 4, person_id: 1, activity_id: 3, event_id: 2, leadership_type: 'solo', how_it_went: null },
+    { id: 5, person_id: 1, activity_id: 4, event_id: 2, leadership_type: 'solo', how_it_went: null },
+    { id: 6, person_id: 1, activity_id: 5, event_id: 1, leadership_type: 'assisting', how_it_went: null },
+  ],
+  notes: [],
+  service: [],
+  volunteers: [],
+  outreach: [],
+  activityTypes: ['Music', 'Dancing', 'Games'],
+};
+
+afterEach(cleanup);
+
+describe('stepDetails', () => {
+  it('lists the classes led, newest first, and leaves out helping', () => {
+    const d = stepDetails(data, 1);
+    expect(d.class).toEqual({
+      heading: 'Led 2 classes',
+      lines: ['2024: Waltz (Dancing), Partner', '2023: Rounds (Music), Solo'],
+      more: 0,
+    });
+    expect(d.activity?.heading).toBe('Led 1 activity');
+  });
+
+  it('lists every staff-side role in staff words, program coordination included', () => {
+    expect(stepDetails(data, 1).staff).toEqual({
+      heading: '2 event staff roles',
+      lines: ['2024: Registrar (Registration), Lead', '2023: Evening Sing Coordinator (Evening Sing), Assistant'],
+      more: 0,
+    });
+  });
+
+  it('says nothing for a step with no roles, and caps a long list', () => {
+    expect(stepDetails({ ...data, roles: [] }, 1)).toEqual({ class: undefined, activity: undefined, staff: undefined });
+    const many = Array.from({ length: 10 }, (_, i) => ({
+      id: 100 + i,
+      person_id: 1,
+      activity_id: 1,
+      event_id: 1,
+      leadership_type: 'solo' as const,
+      how_it_went: null,
+    }));
+    // One live role per person, activity, and event in the database; here only the cap matters.
+    const d = stepDetails({ ...data, roles: many }, 1).class!;
+    expect(d.lines).toHaveLength(8);
+    expect(d.more).toBe(2);
+  });
+});
+
+describe('JourneyStrip details', () => {
+  it('describes the class and event staff pills, reachable by hover or keyboard focus', async () => {
+    const { container: c } = await render(<JourneyStrip row={row} details={stepDetails(data, 1)} />);
+    const tips = [...c.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent);
+    expect(tips).toHaveLength(3);
+    expect(tips.join('|')).toContain('Waltz (Dancing), Partner');
+    expect(tips.join('|')).toContain('Registrar (Registration), Lead');
+    const pill = [...c.querySelectorAll('li > span[tabindex]')].find((p) => p.textContent?.includes('Led a class'))!;
+    const tip = c.querySelector(`#${CSS.escape(pill.getAttribute('aria-describedby')!)}`)!;
+    expect(tip.getAttribute('role')).toBe('tooltip');
+    expect(tip.textContent).toContain('Led 2 classes');
+  });
+
+  it('has no popover for a step that was not reached, or when there are no details', async () => {
+    const { container: c } = await render(
+      <JourneyStrip row={{ ...row, first_class_year: null }} details={stepDetails(data, 1)} />
+    );
+    expect([...c.querySelectorAll('[role="tooltip"]')].map((t) => t.textContent).join('|')).not.toContain('Waltz');
+    cleanup();
+    const { container: bare } = await render(<JourneyStrip row={row} />);
+    expect(bare.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+  });
+});
