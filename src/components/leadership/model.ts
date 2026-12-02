@@ -1012,6 +1012,71 @@ export const STEP_YEARS: {
   { id: 'class', label: 'Led a class', key: 'first_class_year' },
 ];
 
+/** What is behind a pill in the journey strip, for the hover: a heading and the roles themselves. */
+export interface StepDetail {
+  heading: string;
+  lines: string[];
+  /** Roles beyond the lines shown. */
+  more: number;
+}
+const DETAIL_LINES = 8;
+
+/**
+ * The classes, activities, and event staff roles behind the matching pills, newest first. The
+ * class and activity pills count leading (solo or partner); the staff pill lists every staff-side
+ * role, helping included, since the pill says someone has been staff at all.
+ */
+export function stepDetails(
+  data: Data,
+  personId: number
+): Partial<Record<'activity' | 'class' | 'staff' | 'serving', StepDetail>> {
+  const history = roleHistory(data, personId);
+  const led = (l: RoleLine) => l.role.leadership_type === 'solo' || l.role.leadership_type === 'partner';
+  const line = (l: RoleLine) =>
+    `${l.event?.year ?? 'Undated'}: ${l.activity.name} (${l.activity.type}), ${roleLabel(l.role.leadership_type, l.activity.scope)}`;
+  const build = (list: RoleLine[], heading: (n: number) => string): StepDetail | undefined =>
+    list.length
+      ? {
+          heading: heading(list.length),
+          lines: list.slice(0, DETAIL_LINES).map(line),
+          more: Math.max(0, list.length - DETAIL_LINES),
+        }
+      : undefined;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Terms of service, newest first: the body, the title if there is one, and the years.
+  const today = new Date().toISOString().slice(0, 10);
+  const terms = (data.service ?? [])
+    .filter((s) => s.person_id === personId)
+    .sort((a, b) => (b.started_on ?? '').localeCompare(a.started_on ?? '') || b.id - a.id);
+  const serving: StepDetail | undefined = terms.length
+    ? {
+        heading: plural(terms.length, 'term of service', 'terms of service'),
+        lines: terms.slice(0, DETAIL_LINES).map((s) => {
+          const from = s.started_on?.slice(0, 4);
+          const to = !s.ended_on || s.ended_on >= today ? 'now' : s.ended_on.slice(0, 4);
+          const when = !from ? to : from === to ? from : `${from} to ${to}`;
+          return `${when}: ${s.body}${s.title ? `, ${s.title}` : ''}`;
+        }),
+        more: Math.max(0, terms.length - DETAIL_LINES),
+      }
+    : undefined;
+  return {
+    serving,
+    class: build(
+      history.filter((l) => l.activity.scope === 'class' && led(l)),
+      (n) => `Led ${plural(n, 'class', 'classes')}`
+    ),
+    activity: build(
+      history.filter((l) => l.activity.scope === 'activity' && led(l)),
+      (n) => `Led ${plural(n, 'activity', 'activities')}`
+    ),
+    staff: build(
+      history.filter((l) => isStaffSide(l.activity.scope)),
+      (n) => `${plural(n, 'event staff role', 'event staff roles')}`
+    ),
+  };
+}
+
 export const isOverdue = (due: string | null, today: string): boolean => due !== null && due < today;
 
 /** What a person has done, in words, for the card in their column. */

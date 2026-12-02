@@ -142,7 +142,12 @@ export default function PersonPanel({ data, person, onChanged, onClose, goTo }: 
     >
       <ErrorNote message={error} />
 
-      <PersonJourney personId={person.id} refresh={data} onPlan={goTo && (() => goTo('journey', person.id))} />
+      <PersonJourney
+        personId={person.id}
+        refresh={data}
+        data={data}
+        onPlan={goTo && (() => goTo('journey', person.id))}
+      />
 
       {byType.length > 0 && (
         <div className={`mt-4 rounded-lg p-3 ${surface}`}>

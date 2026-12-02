@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react';
 import { getJourneyPerson } from './api';
 import JourneyStrip from './JourneyStrip';
 import { linkBtn } from './forms';
-import { TARGET_LABELS, journeyEvidence, type JourneyRow } from './model';
+import { TARGET_LABELS, journeyEvidence, stepDetails, type Data, type JourneyRow } from './model';
 
 /** A person's journey at the top of their record: the strip, the plan, and a way into the Journey view. */
 export default function PersonJourney({
   personId,
   refresh,
+  data,
   onPlan,
 }: {
   personId: number;
   refresh: unknown;
+  /** The tracker's roles, so the class and event staff pills can say what is behind them. */
+  data: Data;
   onPlan?: () => void;
 }) {
   const [row, setRow] = useState<JourneyRow | null>(null);
@@ -30,7 +33,7 @@ export default function PersonJourney({
   return (
     <section aria-label="Journey" className="mt-4">
       <p className="text-sm text-muted">{journeyEvidence(row)}</p>
-      <JourneyStrip row={row} />
+      <JourneyStrip row={row} details={stepDetails(data, personId)} />
       {(row.target || row.next_step) && (
         <p className="mt-2 text-sm">
           {row.target && <span className="text-primary">Aiming: {TARGET_LABELS[row.target]}. </span>}
