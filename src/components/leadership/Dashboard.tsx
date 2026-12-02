@@ -221,11 +221,10 @@ export default function Dashboard({
         <div className="space-y-1">
           <Legend />
           <p className="text-sm text-muted">
-            <span className={`font-semibold ${PROGRAM_TEXT}`}>Amber</span> columns are program coordination, such as the
-            Evening Sing and the Closing Program. <span className={`font-semibold ${STAFF_TEXT}`}>Blue</span> columns
-            are other staff roles, like business manager, registrar, tech, and snacks. Both are staff work, so neither
-            counts in Total or Last led. Each year takes the color of the work it came from: the leading color, amber,
-            blue, or both when the latest year had each.
+            <span className={`font-semibold ${LEAD_TEXT}`}>Pink</span> is leading,{' '}
+            <span className={`font-semibold ${PROGRAM_TEXT}`}>amber</span> program coordination,{' '}
+            <span className={`font-semibold ${STAFF_TEXT}`}>blue</span> other staff. Staff work is not in Total or Last
+            led. Years match their source.
           </p>
         </div>
         <p className="text-sm text-muted" aria-live="polite">
