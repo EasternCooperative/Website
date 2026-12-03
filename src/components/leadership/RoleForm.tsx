@@ -8,6 +8,7 @@ import {
   roleLabel,
   groupActivities,
   sortedEvents,
+  typeLabel,
   type Activity,
   type Data,
   type LeadershipType,
@@ -44,7 +45,7 @@ export function ActivityOptions({ activities }: { activities: Activity[] }) {
   return (
     <>
       {groupActivities(activities).map((g) => (
-        <optgroup key={g.type} label={g.type}>
+        <optgroup key={g.type} label={typeLabel(g.type)}>
           {g.activities.map((a) => (
             <option key={a.id} value={a.id}>
               {activityLabel(a)}

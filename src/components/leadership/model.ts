@@ -478,6 +478,8 @@ export interface TypeSummary {
 export function summarizeByType(lines: RoleLine[]): TypeSummary[] {
   const byType = new Map<string, TypeSummary>();
   for (const { role, activity } of lines) {
+    // Details-unknown roles are no experience in any type, so they get no chip of their own.
+    if (isUnspecifiedType(activity.type)) continue;
     const entry = byType.get(activity.type) ?? { type: activity.type, counts: emptyCounts(), total: 0 };
     entry.counts[role.leadership_type] += 1;
     entry.total += 1;
@@ -514,17 +516,22 @@ export const pickerLabel = (event: EventRow): string => `${event.start_date ?? e
 /** "2025 Winter Adventure": the year first, so same-named events stay apart. */
 export const eventTitle = (event: EventRow): string => `${event.year} ${eventLabel(event)}`;
 
+/** Types of the placeholder activities for "led something, details unknown" (migration 0021). */
+export const isUnspecifiedType = (type: string): boolean => type.startsWith('Unspecified');
+/** What to call a type in a heading or a select group. Never "Unspecified". */
+export const typeLabel = (type: string): string => (isUnspecifiedType(type) ? 'Details unknown' : type);
+
 export interface ActivityGroup {
   type: string;
   activities: Activity[];
 }
 
-/** Activities by type (A to Z), each type's activities by name. Types with none are left out. */
+/** Activities by type (A to Z, the details-unknown placeholders first), each type's activities by name. Types with none are left out. */
 export function groupActivities(activities: Activity[]): ActivityGroup[] {
   const byType = new Map<string, Activity[]>();
   for (const a of activities) byType.set(a.type, [...(byType.get(a.type) ?? []), a]);
   return [...byType.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => Number(isUnspecifiedType(b)) - Number(isUnspecifiedType(a)) || a.localeCompare(b))
     .map(([type, list]) => ({ type, activities: list.sort((a, b) => a.name.localeCompare(b.name)) }));
 }
 
@@ -1033,7 +1040,7 @@ export function stepDetails(
   const history = roleHistory(data, personId);
   const led = (l: RoleLine) => l.role.leadership_type === 'solo' || l.role.leadership_type === 'partner';
   const line = (l: RoleLine) =>
-    `${l.event?.year ?? 'Undated'}: ${l.activity.name} (${l.activity.type}), ${roleLabel(l.role.leadership_type, l.activity.scope)}`;
+    `${l.event?.year ?? 'Undated'}: ${l.activity.name} (${typeLabel(l.activity.type)}), ${roleLabel(l.role.leadership_type, l.activity.scope)}`;
   const build = (list: RoleLine[], heading: (n: number) => string): StepDetail | undefined =>
     list.length
       ? {

@@ -26,6 +26,7 @@ import {
   roleCompanions,
   roleHistory,
   summarizeByType,
+  typeLabel,
   type Data,
   type Person,
   type Role,
@@ -430,7 +431,7 @@ export default function PersonPanel({ data, person, onChanged, onClose, goTo }: 
                             <span>
                               <span className="font-medium">{activity.name}</span>{' '}
                               <span className="text-muted">
-                                {roleLabel(role.leadership_type, activity.scope)}, {activity.type}
+                                {roleLabel(role.leadership_type, activity.scope)}, {typeLabel(activity.type)}
                                 {activity.subtype ? ` (${activity.subtype})` : ''}
                                 {activity.scope === 'activity'
                                   ? ', activity'

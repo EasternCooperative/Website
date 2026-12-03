@@ -12,6 +12,7 @@ const schema = readdirSync(dir)
 
 // Ann led Rounds and coordinated the Evening Sing at Camp 2024; Bo coordinated only.
 const backup = `${schema}
+DELETE FROM activity; -- the seed from 0021; this fixture picks its own ids
 INSERT INTO person (id, name) VALUES (1, 'Ann'), (2, 'Bo');
 INSERT INTO event (id, name, event_type, year, start_date, site_event_id) VALUES (1, 'Camp 2024', 'weekend', 2024, '2024-06-07', 'camp-2024');
 INSERT INTO activity (id, name, scope, type) VALUES (1, 'Rounds', 'class', 'Music');
