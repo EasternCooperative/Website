@@ -286,6 +286,9 @@ export async function bootstrap(db) {
     live('offer'),
     live('genre_map'),
   ]);
+  // Placeholder types for roles whose activity is unknown (migration 0021). They count in totals but
+  // are never a column, a filter, or a type to search by.
+  const shown = (r) => !r.name.startsWith('Unspecified');
   // A program type is one that holds coordination activities: the scope is the only thing that says so.
   const coordinationTypes = new Set(activities.results.filter((a) => a.scope === 'coordination').map((a) => a.type));
   return {
@@ -298,10 +301,12 @@ export async function bootstrap(db) {
     volunteers: volunteers.results,
     outreach: outreach.results,
     // Teaching types only, so every existing type list stays free of staff roles.
-    activityTypes: types.results.filter((r) => r.kind !== 'staff').map((r) => r.name),
+    activityTypes: types.results.filter((r) => r.kind !== 'staff' && shown(r)).map((r) => r.name),
     // Staff types: registration, business, and the rest. Program coordination types are listed apart.
-    staffTypes: types.results.filter((r) => r.kind === 'staff' && !coordinationTypes.has(r.name)).map((r) => r.name),
-    coordinationTypes: types.results.filter((r) => coordinationTypes.has(r.name)).map((r) => r.name),
+    staffTypes: types.results
+      .filter((r) => r.kind === 'staff' && shown(r) && !coordinationTypes.has(r.name))
+      .map((r) => r.name),
+    coordinationTypes: types.results.filter((r) => coordinationTypes.has(r.name) && shown(r)).map((r) => r.name),
     locations: places.results,
     venues: venues.results,
     expertise: expertise.results,

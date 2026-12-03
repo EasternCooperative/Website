@@ -14,6 +14,9 @@ export function sqliteD1(upTo?: string) {
     if (upTo && file > upTo) break;
     raw.exec(readFileSync(path.join(dir, file), 'utf8'));
   }
+  // Migration 0021 seeds two placeholder activities. Fixtures pick their own activity ids, so start
+  // them from an empty table; a test that wants the seed reruns the (idempotent) migration.
+  if (!upTo || upTo >= '0021') raw.exec('DELETE FROM activity');
   raw.exec('PRAGMA foreign_keys = ON');
 
   const statement = (sql: string, params: Param[] = []) => {

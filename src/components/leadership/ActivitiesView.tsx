@@ -16,7 +16,7 @@ import {
   useAction,
 } from './forms';
 import { Icon } from './marks';
-import { SCOPE_NAMES, groupActivities, type Activity, type Data, type Scope } from './model';
+import { SCOPE_NAMES, groupActivities, typeLabel, type Activity, type Data, type Scope } from './model';
 
 interface Props {
   data: Data;
@@ -239,7 +239,7 @@ export default function ActivitiesView({ data, onChanged }: Props) {
             {groups.map((g) => (
               <section key={g.type} aria-labelledby={`type-${g.type}`}>
                 <h3 id={`type-${g.type}`} className="font-heading text-heading mb-1 text-lg font-semibold">
-                  {g.type}
+                  {typeLabel(g.type)}
                 </h3>
                 <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
                   {g.activities.map((a) => (
