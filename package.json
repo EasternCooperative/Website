@@ -71,7 +71,7 @@
     "@iconify-json/tabler": "^1.2.47",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.61.1",
-    "@sveltia/cms": "^5.0.3",
+    "@sveltia/cms": "^5.4.1",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "@types/lodash.merge": "^4.6.9",
