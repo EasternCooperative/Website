@@ -155,6 +155,14 @@ A Zeffy form needs none of this: Zeffy's webhook is account-wide, so its payment
   (run by the `predev`/`prestart`/`prebuild` npm scripts) copies the bundle
   to `public/admin/sveltia-cms.js` (gitignored). Dependabot proposes
   upgrades like any other package. Never reintroduce an unpinned CDN URL.
+- **Asset metadata** is on (`media_libraries.default.config.metadata`). Alt
+  text, descriptions, credits, tags, focal points and the custom Year property
+  are stored one JSON file per image under `.sveltia/media/public/images/...`,
+  outside `public/` so they are never published. They follow an asset when it
+  is renamed, moved, or deleted. Picking an image again fills an empty `alt`
+  field next to it from its saved alt text. Nothing on the site reads these
+  files yet. Image and file fields with their own folder (headshots, PDFs,
+  gallery) use `folders` to offer only that folder.
 - `local_backend: true` lets you edit against the local repo: run
   `npm run dev` and open `http://localhost:4321/admin`.
 

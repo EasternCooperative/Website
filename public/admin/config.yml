@@ -24,6 +24,15 @@ local_backend: true
 media_folder: 'public/images'
 public_folder: '/images'
 
+# Per-asset metadata (alt text, credit, description, tags, focal point) is kept
+# in .sveltia/media/<asset path>.json, outside public/ so it is never published.
+media_libraries:
+  default:
+    config:
+      metadata: true
+      fields:
+        - { name: year, label: Year, widget: number }
+
 # -------------------------------------------------------
 # Collections
 # -------------------------------------------------------
@@ -285,6 +294,7 @@ collections:
                   default:
                     config:
                       slugify_filename: true
+                      folders: [field]
 
       - name: 'events-list'
         label: 'Events'
@@ -483,6 +493,10 @@ collections:
                     required: false
                     media_folder: '/public/images/headshots'
                     public_folder: '/images/headshots'
+                    media_libraries:
+                      default:
+                        config:
+                          folders: [field]
                   - { label: 'Bio', name: 'bio', widget: 'markdown', required: false }
 
       - name: 'not-found'
@@ -521,6 +535,7 @@ collections:
           default:
             config:
               filename_template: '{{slug}}'
+              folders: [field]
       - { label: 'Bio', name: 'bio', widget: 'markdown', required: false }
       - {
           label: 'Co-Leader (from Leader Records)',
@@ -1454,7 +1469,13 @@ collections:
     slug: '{{fields.year}}-{{slug}}'
     summary: '{{fields.alt}}'
     fields:
-      - { label: 'Image', name: 'image', widget: 'image' }
+      - label: 'Image'
+        name: 'image'
+        widget: 'image'
+        media_libraries:
+          default:
+            config:
+              folders: [collection]
       - { label: 'Alt text', name: 'alt', widget: 'string' }
       - { label: 'Caption', name: 'caption', widget: 'text', required: false }
       - { label: 'Year', name: 'year', widget: 'number', value_type: 'int', required: false }
