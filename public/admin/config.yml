@@ -26,6 +26,44 @@ public_folder: '/images'
 
 # Per-asset metadata (alt text, credit, description, tags, focal point) is kept
 # in .sveltia/media/<asset path>.json, outside public/ so it is never published.
+asset_collections:
+  - { name: pages, label: Page Photos, icon: web, media_folder: /public/images/pages, public_folder: /images/pages }
+  - {
+      name: venues,
+      label: Venue Photos,
+      icon: location_on,
+      media_folder: /public/images/sites,
+      public_folder: /images/sites,
+    }
+  - {
+      name: events,
+      label: Event Photos,
+      icon: event,
+      media_folder: /public/images/events,
+      public_folder: /images/events,
+    }
+  - {
+      name: logos,
+      label: Partner Logos,
+      icon: brand_family,
+      media_folder: /public/images/logos,
+      public_folder: /images/logos,
+    }
+  - {
+      name: videos,
+      label: Video Posters and Captions,
+      icon: movie,
+      media_folder: /public/videos/gallery,
+      public_folder: /videos/gallery,
+    }
+  - {
+      name: book,
+      label: Of Play and Playfulness Scans,
+      icon: menu_book,
+      media_folder: /public/images/of-play-and-playfulness,
+      public_folder: /images/of-play-and-playfulness,
+    }
+
 media_libraries:
   default:
     config:
@@ -49,7 +87,13 @@ collections:
           - { label: 'Hero Subtitle', name: 'heroSubtitle', widget: 'markdown' }
           - { label: '"Who We Are" Heading', name: 'aboutTitle', widget: 'string' }
           - { label: '"Who We Are" Body', name: 'aboutBody', widget: 'markdown' }
-          - { label: '"Who We Are" Image', name: 'aboutImage', widget: 'image', required: false }
+          - {
+              label: '"Who We Are" Image',
+              name: 'aboutImage',
+              widget: 'image',
+              required: false,
+              media_libraries: { default: { config: { folders: ['assets:pages'] } } },
+            }
           - label: '"What to Expect" Section'
             name: 'whatToExpectTitle'
             widget: 'string'
@@ -87,7 +131,12 @@ collections:
           - { label: 'Hero Tagline', name: 'heroTagline', widget: 'string' }
           - { label: 'Hero Title', name: 'heroTitle', widget: 'string' }
           - { label: 'Intro Text', name: 'introText', widget: 'markdown' }
-          - { label: 'Intro Image', name: 'introImage', widget: 'image' }
+          - {
+              label: 'Intro Image',
+              name: 'introImage',
+              widget: 'image',
+              media_libraries: { default: { config: { folders: ['assets:pages'] } } },
+            }
           - { label: 'Intro Image Alt Text', name: 'introImageAlt', widget: 'string' }
           - label: 'Pillars'
             name: 'pillars'
@@ -126,6 +175,7 @@ collections:
                   hint: "Optional. The organization's logo, shown beside the name. Displays at 28px
                     tall, so a transparent PNG or SVG works best. Check it is still legible in dark
                     mode — a dark logo on a transparent background can disappear.",
+                  media_libraries: { default: { config: { folders: ['assets:logos'] } } },
                 }
           - { label: 'Festivals Heading', name: 'festivalsTitle', widget: 'string' }
           - { label: 'Festivals Intro', name: 'festivalsIntro', widget: 'string' }
@@ -142,6 +192,7 @@ collections:
                   required: false,
                   hint: "Optional. The festival's logo, shown beside the name. Displays at 28px tall,
                     so a transparent PNG or SVG works best. Check it is still legible in dark mode.",
+                  media_libraries: { default: { config: { folders: ['assets:logos'] } } },
                 }
           - { label: 'Rec Labs Heading', name: 'recLabsTitle', widget: 'string' }
           - { label: 'Rec Labs Intro', name: 'recLabsIntro', widget: 'text' }
@@ -152,7 +203,13 @@ collections:
             fields:
               - { label: 'Name', name: 'name', widget: 'string' }
               - { label: 'URL', name: 'url', widget: 'string' }
-              - { label: 'Logo', name: 'logo', widget: 'image', required: false }
+              - {
+                  label: 'Logo',
+                  name: 'logo',
+                  widget: 'image',
+                  required: false,
+                  media_libraries: { default: { config: { folders: ['assets:logos'] } } },
+                }
           - { label: 'Folk and Community Groups Heading', name: 'friendsTitle', widget: 'string' }
           - { label: 'Folk and Community Groups Intro', name: 'friendsIntro', widget: 'string' }
           - label: 'Folk and Community Groups'
@@ -161,7 +218,13 @@ collections:
             fields:
               - { label: 'Name', name: 'name', widget: 'string' }
               - { label: 'URL', name: 'url', widget: 'string' }
-              - { label: 'Logo', name: 'logo', widget: 'image', required: false }
+              - {
+                  label: 'Logo',
+                  name: 'logo',
+                  widget: 'image',
+                  required: false,
+                  media_libraries: { default: { config: { folders: ['assets:logos'] } } },
+                }
           - { label: 'Books and Recordings Heading', name: 'readingTitle', widget: 'string' }
           - { label: 'Books and Recordings Intro', name: 'readingIntro', widget: 'string' }
           - label: 'Books and Recordings'
@@ -377,8 +440,18 @@ collections:
                   widget: 'string',
                   hint: 'e.g. https://media.ecrs.org/gallery/my-video.mp4',
                 }
-              - { label: 'Poster Image', name: 'poster', widget: 'image' }
-              - { label: 'Captions (WebVTT)', name: 'captions', widget: 'file' }
+              - {
+                  label: 'Poster Image',
+                  name: 'poster',
+                  widget: 'image',
+                  media_libraries: { default: { config: { folders: ['assets:videos'] } } },
+                }
+              - {
+                  label: 'Captions (WebVTT)',
+                  name: 'captions',
+                  widget: 'file',
+                  media_libraries: { default: { config: { folders: ['assets:videos'] } } },
+                }
               - { label: 'Description', name: 'description', widget: 'text', required: false }
               - { label: 'Duration', name: 'duration', widget: 'string', required: false, hint: 'e.g. 5:27' }
               - { label: 'Year', name: 'year', widget: 'number', value_type: 'int', required: false }
@@ -574,6 +647,7 @@ collections:
           widget: 'image',
           required: false,
           hint: 'Default image shown on all events at this venue.',
+          media_libraries: { default: { config: { folders: ['assets:venues'] } } },
         }
       - {
           label: 'Image Credit',
@@ -661,7 +735,12 @@ collections:
             required: false
             fields:
               - { label: 'Text', name: 'text', widget: 'markdown' }
-              - { label: 'Photo', name: 'image', widget: 'image' }
+              - {
+                  label: 'Photo',
+                  name: 'image',
+                  widget: 'image',
+                  media_libraries: { default: { config: { folders: ['assets:events'] } } },
+                }
               - {
                   label: 'Photo Alt Text',
                   name: 'imageAlt',
@@ -675,6 +754,7 @@ collections:
           widget: 'image',
           required: false,
           hint: 'Optional — overrides the venue image for this specific event.',
+          media_libraries: { default: { config: { folders: ['assets:events', 'assets:venues'] } } },
         }
       - {
           label: 'Phone Override',
@@ -807,6 +887,7 @@ collections:
               widget: 'image',
               required: false,
               hint: 'Optional. A photo of a typical room, shown above the description.',
+              media_libraries: { default: { config: { folders: ['assets:events'] } } },
             }
           - {
               label: 'Photo Alt Text',
@@ -862,6 +943,7 @@ collections:
           widget: 'image',
           required: false,
           hint: 'Optional. A landscape photo shown beside the meals text.',
+          media_libraries: { default: { config: { folders: ['assets:events'] } } },
         }
       - {
           label: 'Meals Photo Alt Text',
@@ -1142,7 +1224,13 @@ collections:
           multiple: true,
           required: false,
         }
-      - &act-image { label: 'Image', name: 'image', widget: 'image', required: false }
+      - &act-image {
+          label: 'Image',
+          name: 'image',
+          widget: 'image',
+          required: false,
+          media_libraries: { default: { config: { folders: ['assets:book'] } } },
+        }
       - &act-tags
         label: 'Tags'
         name: 'tags'
@@ -1367,6 +1455,7 @@ collections:
           widget: 'image',
           required: false,
           hint: 'Floor-plan/diagram image for non-obvious spatial layouts (contra sets, squares).',
+          media_libraries: { default: { config: { folders: ['assets:book'] } } },
         }
       - *act-draft
 
@@ -1401,7 +1490,13 @@ collections:
           required: false,
           hint: 'Only include for public-domain or traditional songs, or songs where rights are confirmed cleared. Otherwise leave blank and use References above.',
         }
-      - { label: 'Sheet Music File', name: 'sheetMusicFile', widget: 'file', required: false }
+      - {
+          label: 'Sheet Music File',
+          name: 'sheetMusicFile',
+          widget: 'file',
+          required: false,
+          media_libraries: { default: { config: { folders: ['assets:book'] } } },
+        }
       - { label: 'Key', name: 'key', widget: 'string', required: false, hint: 'e.g. "G major"' }
       - label: 'Tabs'
         name: 'tabs'
@@ -1423,6 +1518,7 @@ collections:
               widget: 'file',
               required: false,
               hint: 'Scanned/handwritten tab, if you have one.',
+              media_libraries: { default: { config: { folders: ['assets:book'] } } },
             }
       - { label: 'Language', name: 'language', widget: 'string', required: false }
       - { label: 'Translation', name: 'translation', widget: 'markdown', required: false }

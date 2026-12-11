@@ -16,7 +16,7 @@ description: |-
   You're always welcome to participate at your own level of interest, ability, and comfort. Register below to reserve your spot, then come as you are, meet some new friends, and play some games to start your Sunday.
 
   This event is open to anyone age 10 or older.
-image: ~/assets/images/sites/mid-county-center.jpg
+image: /images/sites/mid-county-center.jpg
 phone: ''
 accessibilityNote: ''
 registrationUrl: ''

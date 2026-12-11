@@ -161,8 +161,15 @@ A Zeffy form needs none of this: Zeffy's webhook is account-wide, so its payment
   outside `public/` so they are never published. They follow an asset when it
   is renamed, moved, or deleted. Picking an image again fills an empty `alt`
   field next to it from its saved alt text. Nothing on the site reads these
-  files yet. Image and file fields with their own folder (headshots, PDFs,
-  gallery) use `folders` to offer only that folder.
+  files yet.
+- **Every image and file field offers only its own folder.** Each has a
+  `folders` limit in `config.yml`, using the `asset_collections` defined at
+  the top (pages, venues, events, logos, videos, book) or its own field or
+  collection folder (headshots, docs, gallery). Photos live under
+  `public/images/<kind>/` and the prebuild step mirrors them into
+  `src/assets/images/` for optimizing, so do not commit files there
+  (the mirrored folders are gitignored). A new image field needs a `folders`
+  entry or it will offer every folder.
 - `local_backend: true` lets you edit against the local repo: run
   `npm run dev` and open `http://localhost:4321/admin`.
 
