@@ -441,8 +441,8 @@ const TIME_COL = 58;
 const DAYS_COL = 34;
 const CELL_PAD_X = 3;
 const CELL_PAD_Y = 3;
-const CIRCLE_INSET_X = 6;
-const CIRCLE_INSET_Y = 5;
+const CIRCLE_INSET_X = 9;
+const CIRCLE_INSET_Y = 7.5;
 const NAME_SIZE = 10;
 const LEADER_SIZE = 8.5;
 const LINE_HEIGHT = 1.17;
@@ -502,6 +502,76 @@ function wrappedLines(text: string, fontSize: number, width: number, bold: boole
   return lines;
 }
 
+/** Small deterministic hash, so a class is circled the same way on every print. */
+function hashSeed(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * A pen-drawn loop around a `width` by `height` box, as points for a pdfmake polyline.
+ * It is one stroke: it starts a little inside, spirals out, and overshoots its own
+ * start the way a quick circle does, with a slight tilt and wobble. The same seed
+ * always gives the same loop. The squarish exponent keeps the corners of a wide
+ * block of text inside the line, and the loop is held inside the box so a stray
+ * stroke never crosses into the next cell.
+ */
+function handDrawnLoop(width: number, height: number, seed: number): Array<{ x: number; y: number }> {
+  const random = seededRandom(seed);
+  const cx = width / 2;
+  const cy = height / 2;
+  // Keeps the stroke (and the pen's overshoot) clear of the cell's rules on every side.
+  const radiusX = width / 2 - 2.5;
+  const radiusY = height / 2 - 3;
+  const exponent = 4.6;
+  const start = random() * Math.PI * 2;
+  const overshoot = 0.5 + random() * 0.35;
+  const tilt = (random() - 0.5) * 0.06;
+  const phase = random() * Math.PI * 2;
+  const steps = 64;
+  const points: Array<{ x: number; y: number }> = [];
+
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const angle = start + u * (Math.PI * 2 + overshoot);
+    // Starts at 93% of the box and grows to 100%, so the end of the stroke lies just outside its beginning.
+    const reach = (0.93 + 0.07 * u) * (1 + 0.012 * Math.sin(3 * angle + phase));
+    const c = Math.cos(angle);
+    const sn = Math.sin(angle);
+    const x = Math.sign(c) * Math.abs(c) ** (2 / exponent) * radiusX * reach;
+    const y = Math.sign(sn) * Math.abs(sn) ** (2 / exponent) * radiusY * reach;
+    const rx = x * Math.cos(tilt) - y * Math.sin(tilt);
+    const ry = x * Math.sin(tilt) + y * Math.cos(tilt);
+    points.push({
+      x: Math.min(width, Math.max(0, cx + rx)),
+      y: Math.min(height, Math.max(0, cy + ry)),
+    });
+  }
+  return points;
+}
+
+const loopStroke = (points: Array<{ x: number; y: number }>, lineWidth: number) => ({
+  type: 'polyline',
+  points,
+  closePath: false,
+  lineWidth,
+  lineColor: INK,
+  lineCap: 'round',
+  lineJoin: 'round',
+});
+
 /** One class in the grid, with a circle around it when it is one of the attendee's. */
 function gridClassCell(
   item: GridCellItem,
@@ -519,19 +589,9 @@ function gridClassCell(
 
   const stack: object[] = [];
   if (selected) {
+    const loop = handDrawnLoop(circleWidth, height, hashSeed(`${item.name}|${item.leader}`));
     stack.push({
-      canvas: [
-        {
-          type: 'rect',
-          x: 1,
-          y: 1,
-          w: circleWidth - 2,
-          h: height - 2,
-          r: Math.min((height - 2) / 2, 11),
-          lineWidth: 1.75,
-          lineColor: INK,
-        },
-      ],
+      canvas: [loopStroke(loop, 1.75)],
       relativePosition: { x: 0, y: 0 },
     });
   }
@@ -771,7 +831,7 @@ function fullPage(s: FullIndividualSchedule, plan: FullGridPlan, eventLabel: str
           {
             columns: [
               {
-                canvas: [{ type: 'rect', x: 1, y: 1, w: 22, h: 11, r: 5.5, lineWidth: 1.75, lineColor: INK }],
+                canvas: [loopStroke(handDrawnLoop(26, 13, 7), 1.5)],
                 width: 30,
               },
               { text: 'Circled classes are yours.', fontSize: 10, color: TEXT_SECONDARY },

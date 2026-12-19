@@ -650,6 +650,7 @@ describe('all-classes individual schedules', () => {
     ],
   };
 
+  type Pt = { x: number; y: number };
   type Cell = Record<string, unknown>;
   type Built = {
     pageOrientation: string;
@@ -665,7 +666,7 @@ describe('all-classes individual schedules', () => {
   const tableOf = (doc: Built) =>
     findAll(doc.content[0], (n) => !!n.table && !!n.layout)[0] as unknown as Required<Built['content'][0]['stack'][0]>;
   const circles = (node: unknown) =>
-    findAll(node as never, (n) => Array.isArray(n.canvas) && n.canvas[0]?.r != null) as unknown[];
+    findAll(node as never, (n) => Array.isArray(n.canvas) && n.canvas[0]?.type === 'polyline') as unknown[];
 
   it("lays classes out like the master schedule, with rooms across and a circle on each of the attendee's", async () => {
     mockCompositeMap.mockClear();
@@ -703,12 +704,33 @@ describe('all-classes individual schedules', () => {
     expect((await build(wide)).pageOrientation).toBe('landscape');
   });
 
+  it('draws each circle as one open, hand-drawn stroke that stays inside its cell and repeats exactly', async () => {
+    const loops = async () =>
+      circles(tableOf(await build()).table.body).map(
+        (c) => (c as { canvas: Array<{ points: Pt[]; closePath: boolean; lineCap: string }> }).canvas[0]
+      );
+    const [first, second] = await loops();
+    expect(first.closePath).toBe(false);
+    expect(first.lineCap).toBe('round');
+    // Open: the pen overshoots, so the end does not sit exactly on the start.
+    const start = first.points[0];
+    const end = first.points[first.points.length - 1];
+    expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(0.5);
+    // Held inside the cell, so a stray stroke never crosses into the next one.
+    const xs = first.points.map((p) => p.x);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    // Every print is the same, but two different classes are not drawn identically.
+    expect((await loops())[0].points).toEqual(first.points);
+    expect(second.points).not.toEqual(first.points);
+  });
+
   it('sizes each circle to the lines its class name wraps onto', async () => {
     const heightOf = async (name: string) => {
       const others = ['B', 'C', 'D', 'E'].map((r) => e('Other', 'MorningFirstPeriod', `Room ${r}`, false));
       const f = { ...full, entries: [{ ...e(name, 'MorningFirstPeriod', 'Chapel A', true), leader: '' }, ...others] };
-      const [circle] = circles(tableOf(await build(f)).table.body) as Array<{ canvas: Array<{ h: number }> }>;
-      return circle.canvas[0].h;
+      const [circle] = circles(tableOf(await build(f)).table.body) as Array<{ canvas: Array<{ points: Pt[] }> }>;
+      const ys = circle.canvas[0].points.map((p) => p.y);
+      return Math.max(...ys) - Math.min(...ys);
     };
     const one = await heightOf('Pottery');
     const wrapped = await heightOf('Pottery and Ceramics for Everyone Here');
