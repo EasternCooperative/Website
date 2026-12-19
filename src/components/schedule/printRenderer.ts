@@ -431,8 +431,12 @@ export async function downloadIndividualSchedules(
 // the event. The attendee's own classes are circled, which reads on a
 // black-and-white printer. Pages go landscape when the master schedule does.
 
-const PORTRAIT_WIDTH = PAGE_WIDTH;
-const LANDSCAPE_WIDTH = 792;
+const PORTRAIT = { width: PAGE_WIDTH, height: 792 };
+const LANDSCAPE = { width: 792, height: 612 };
+const PAGE_TOP = 44;
+const PAGE_BOTTOM = 36;
+/** A landscape grid reaches this far into each side margin, to give the room columns more width. */
+const LANDSCAPE_BLEED = 24;
 const TIME_COL = 58;
 const DAYS_COL = 34;
 const CELL_PAD_X = 3;
@@ -446,6 +450,33 @@ const LINE_HEIGHT = 1.17;
 // Slightly generous on purpose: a circle a touch too big beats one cutting a word.
 const REGULAR_CHAR_EM = 0.52;
 const BOLD_CHAR_EM = 0.58;
+/** Type and padding sizes to try, roomiest first, until the whole grid fits under the name. */
+const FIT_SCALES = Array.from({ length: 19 }, (_, i) => 1 - i * 0.025);
+/** Height reserved under the table for the legend line, and a cushion for estimate error. */
+const LEGEND_HEIGHT = 22;
+const FIT_CUSHION = 10;
+
+interface GridMetrics {
+  name: number;
+  leader: number;
+  time: number;
+  small: number;
+  header: number;
+  band: number;
+  padY: number;
+  insetY: number;
+}
+
+const metricsFor = (scale: number): GridMetrics => ({
+  name: NAME_SIZE * scale,
+  leader: LEADER_SIZE * scale,
+  time: 9.5 * scale,
+  small: 8 * scale,
+  header: 8.5 * scale,
+  band: 10 * scale,
+  padY: CELL_PAD_Y * scale,
+  insetY: CIRCLE_INSET_Y * scale,
+});
 
 /** How many lines `text` takes when word-wrapped into `width` points. */
 function wrappedLines(text: string, fontSize: number, width: number, bold: boolean): number {
@@ -472,12 +503,18 @@ function wrappedLines(text: string, fontSize: number, width: number, bold: boole
 }
 
 /** One class in the grid, with a circle around it when it is one of the attendee's. */
-function gridClassCell(item: GridCellItem, selected: boolean, colWidth: number, extra: object = {}): object {
+function gridClassCell(
+  item: GridCellItem,
+  selected: boolean,
+  colWidth: number,
+  m: GridMetrics,
+  extra: object = {}
+): { node: object; height: number } {
   const textWidth = colWidth - 2 * CELL_PAD_X - 2 * CIRCLE_INSET_X;
   const textHeight =
-    wrappedLines(item.name, NAME_SIZE, textWidth, true) * NAME_SIZE * LINE_HEIGHT +
-    (item.leader ? wrappedLines(item.leader, LEADER_SIZE, textWidth, false) * LEADER_SIZE * LINE_HEIGHT : 0);
-  const circleHeight = textHeight + 2 * CIRCLE_INSET_Y;
+    wrappedLines(item.name, m.name, textWidth, true) * m.name * LINE_HEIGHT +
+    (item.leader ? wrappedLines(item.leader, m.leader, textWidth, false) * m.leader * LINE_HEIGHT : 0);
+  const height = textHeight + 2 * m.insetY;
   const circleWidth = colWidth - 2 * CELL_PAD_X;
 
   const stack: object[] = [];
@@ -489,8 +526,8 @@ function gridClassCell(item: GridCellItem, selected: boolean, colWidth: number, 
           x: 1,
           y: 1,
           w: circleWidth - 2,
-          h: circleHeight - 2,
-          r: Math.min((circleHeight - 2) / 2, 11),
+          h: height - 2,
+          r: Math.min((height - 2) / 2, 11),
           lineWidth: 1.75,
           lineColor: INK,
         },
@@ -500,13 +537,13 @@ function gridClassCell(item: GridCellItem, selected: boolean, colWidth: number, 
   }
   stack.push({
     stack: [
-      { text: item.name, bold: true, fontSize: NAME_SIZE, color: INK },
-      ...(item.leader ? [{ text: item.leader, italics: true, fontSize: LEADER_SIZE, color: TEXT_SECONDARY }] : []),
+      { text: item.name, bold: true, fontSize: m.name, color: INK },
+      ...(item.leader ? [{ text: item.leader, italics: true, fontSize: m.leader, color: TEXT_SECONDARY }] : []),
     ],
     alignment: 'center',
-    margin: [CIRCLE_INSET_X, CIRCLE_INSET_Y, CIRCLE_INSET_X, CIRCLE_INSET_Y],
+    margin: [CIRCLE_INSET_X, m.insetY, CIRCLE_INSET_X, m.insetY],
   });
-  return { stack, ...extra };
+  return { node: { stack, ...extra }, height };
 }
 
 /** The grid is the same for everyone, so it is rebuilt from any one attendee's class list. */
@@ -531,20 +568,27 @@ interface GridTable {
   body: object[][];
   /** Row indexes that start a class period or a break band; they get a heavier rule above. */
   bandStarts: Set<number>;
-  width: number;
+  /** Estimated height of the whole table, rules and padding included. */
+  height: number;
 }
 
-function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>): GridTable {
-  const pageWidth = grid.landscape ? LANDSCAPE_WIDTH : PORTRAIT_WIDTH;
-  const width = pageWidth - 2 * MARGIN_X;
+/** Width of the table, which is wider than the page's text area on a landscape page. */
+const gridWidth = (grid: ScheduleGridModel) =>
+  grid.landscape ? LANDSCAPE.width - 2 * MARGIN_X + 2 * LANDSCAPE_BLEED : PORTRAIT.width - 2 * MARGIN_X;
+
+function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>, m: GridMetrics): GridTable {
+  const width = gridWidth(grid);
   const fixed = TIME_COL + (grid.splitDays ? DAYS_COL : 0);
   const roomWidth = (width - fixed) / Math.max(grid.locations.length, 1);
   const columns = 1 + (grid.splitDays ? 1 : 0) + grid.locations.length;
+  // Average rule thickness, so the estimate counts the lines between rows.
+  const RULE_ALLOWANCE = 0.75;
+  const padded = (content: number) => content + 2 * m.padY + RULE_ALLOWANCE;
 
   const headerCell = (text: string) => ({
     text: text.toUpperCase(),
     bold: true,
-    fontSize: 8.5,
+    fontSize: m.header,
     color: INK,
     characterSpacing: 0.6,
     fillColor: BAND_FILL,
@@ -556,9 +600,10 @@ function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>): GridTable
       ...grid.locations.map((loc) => headerCell(loc)),
     ],
   ];
+  let height = padded(m.header * LINE_HEIGHT);
   const bandStarts = new Set<number>();
-  const empty = { text: '' };
-  const daysCell = (range: string) => ({ text: `Days\n${range}`, fontSize: 8, color: TEXT_SECONDARY });
+  const daysCell = (range: string) => ({ text: `Days\n${range}`, fontSize: m.small, color: TEXT_SECONDARY });
+  const daysHeight = 2 * m.small * LINE_HEIGHT;
 
   for (const row of grid.rows) {
     bandStarts.add(body.length);
@@ -569,15 +614,22 @@ function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>): GridTable
           colSpan: columns,
           alignment: 'center',
           bold: true,
-          fontSize: 10,
+          fontSize: m.band,
           color: INK,
           fillColor: BREAK_FILL,
         },
         ...Array.from({ length: columns - 1 }, () => ({})),
       ]);
+      height += padded(m.band * LINE_HEIGHT);
       continue;
     }
 
+    const timeLines = row.startText
+      ? row.endText
+        ? 2
+        : 1
+      : wrappedLines(row.displayName, m.time, TIME_COL - 2 * CELL_PAD_X, true);
+    const timeHeight = timeLines * m.time * LINE_HEIGHT;
     const timeCell = (extra: object = {}) =>
       row.startText
         ? {
@@ -586,56 +638,68 @@ function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>): GridTable
               ...(row.endText ? [{ text: row.endText, noWrap: true }] : []),
             ],
             bold: true,
-            fontSize: 9.5,
+            fontSize: m.time,
             color: INK,
             ...extra,
           }
-        : { text: row.displayName, bold: true, fontSize: 9.5, color: INK, ...extra };
-    const classCell = (item: GridCellItem | undefined, startDay: number, endDay: number, extra: object = {}) =>
+        : { text: row.displayName, bold: true, fontSize: m.time, color: INK, ...extra };
+
+    const build = (
+      room: string,
+      item: GridCellItem | undefined,
+      startDay: number,
+      endDay: number,
+      extra: object = {}
+    ) =>
       item
-        ? gridClassCell(item, chosen.has(selectionKey(row.periodKey, cellLocation, startDay, endDay)), roomWidth, extra)
-        : { text: '', ...extra };
-    let cellLocation = '';
+        ? gridClassCell(item, chosen.has(selectionKey(row.periodKey, room, startDay, endDay)), roomWidth, m, extra)
+        : { node: { text: '', ...extra }, height: 0 };
 
     if (!grid.splitDays) {
-      body.push([
-        timeCell(),
-        ...row.cells.map((c) => {
-          cellLocation = c.location;
-          return classCell(c.fourDay, 1, 4);
-        }),
-      ]);
-    } else {
-      body.push([
-        timeCell({ rowSpan: 2 }),
-        daysCell('1–2'),
-        ...row.cells.map((c) => {
-          cellLocation = c.location;
-          return c.fourDay ? classCell(c.fourDay, 1, 4, { rowSpan: 2 }) : classCell(c.half12, 1, 2);
-        }),
-      ]);
-      body.push([
-        empty,
-        daysCell('3–4'),
-        ...row.cells.map((c) => {
-          cellLocation = c.location;
-          return c.fourDay ? empty : classCell(c.half34, 3, 4);
-        }),
-      ]);
+      const built = row.cells.map((c) => build(c.location, c.fourDay, 1, 4));
+      body.push([timeCell(), ...built.map((b) => b.node)]);
+      height += padded(Math.max(timeHeight, ...built.map((b) => b.height)));
+      continue;
     }
+
+    // Two rows per period: days 1–2 and days 3–4. A whole-event class spans both.
+    const upper: object[] = [];
+    const lower: object[] = [];
+    let upperTall = daysHeight;
+    let lowerTall = daysHeight;
+    let spanTall = timeHeight;
+    for (const c of row.cells) {
+      if (c.fourDay) {
+        const whole = build(c.location, c.fourDay, 1, 4, { rowSpan: 2 });
+        upper.push(whole.node);
+        lower.push({});
+        spanTall = Math.max(spanTall, whole.height);
+      } else {
+        const a = build(c.location, c.half12, 1, 2);
+        const b = build(c.location, c.half34, 3, 4);
+        upper.push(a.node);
+        lower.push(b.node);
+        upperTall = Math.max(upperTall, a.height);
+        lowerTall = Math.max(lowerTall, b.height);
+      }
+    }
+    body.push([timeCell({ rowSpan: 2 }), daysCell('1–2'), ...upper]);
+    body.push([{}, daysCell('3–4'), ...lower]);
+    // A spanning cell taller than the two rows together pushes the second one down.
+    height += Math.max(padded(upperTall) + padded(lowerTall), padded(spanTall) + RULE_ALLOWANCE);
   }
 
-  return { body, bandStarts, width };
+  return { body, bandStarts, height };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function gridTableLayout(bandStarts: Set<number>): any {
+function gridTableLayout(bandStarts: Set<number>, m: GridMetrics): any {
   const edge = (i: number, node: { table: { body: unknown[] } }) => i === 0 || i === node.table.body.length;
   return {
     paddingLeft: () => CELL_PAD_X,
     paddingRight: () => CELL_PAD_X,
-    paddingTop: () => CELL_PAD_Y,
-    paddingBottom: () => CELL_PAD_Y,
+    paddingTop: () => m.padY,
+    paddingBottom: () => m.padY,
     hLineWidth: (i: number, node: { table: { body: unknown[] } }) => (edge(i, node) || bandStarts.has(i) ? 1 : 0.5),
     hLineColor: (i: number, node: { table: { body: unknown[] } }) => (edge(i, node) || bandStarts.has(i) ? INK : RULE),
     vLineWidth: (i: number, node: { table: { widths: unknown[] } }) =>
@@ -645,40 +709,77 @@ function gridTableLayout(bandStarts: Set<number>): any {
   };
 }
 
+const TABLE_TOP_MARGIN = 10;
+
+/**
+ * The grid and the type size it is set in. The name above the table and the legend
+ * below it are fixed, so the table is what gives: sizes step down until the
+ * estimated height fits the page. One plan serves every attendee so the sheets match.
+ */
+interface FullGridPlan {
+  grid: ScheduleGridModel;
+  metrics: GridMetrics;
+}
+
+function planFullGrid(first: FullIndividualSchedule, timeslots: TimeSlot[]): FullGridPlan {
+  const grid = gridForEntries(first, timeslots);
+  const page = grid.landscape ? LANDSCAPE : PORTRAIT;
+  // Sized for the largest name; a shrunken long name only frees a little room.
+  const eyebrowHeight = 9.5 * LINE_HEIGHT;
+  const titleHeight = TITLE_SIZE * LINE_HEIGHT + 8;
+  const ruleHeight = 2;
+  const chrome = eyebrowHeight + titleHeight + ruleHeight + TABLE_TOP_MARGIN + LEGEND_HEIGHT + FIT_CUSHION;
+  const available = page.height - PAGE_TOP - PAGE_BOTTOM - chrome;
+  for (const scale of FIT_SCALES) {
+    const metrics = metricsFor(scale);
+    if (buildGridTable(grid, new Set(), metrics).height <= available) return { grid, metrics };
+  }
+  return { grid, metrics: metricsFor(FIT_SCALES[FIT_SCALES.length - 1]) };
+}
+
 interface FullPage {
   stack: object[];
   landscape: boolean;
 }
 
-function fullPage(s: FullIndividualSchedule, grid: ScheduleGridModel, eventLabel: string): FullPage {
+function fullPage(s: FullIndividualSchedule, plan: FullGridPlan, eventLabel: string): FullPage {
+  const { grid, metrics } = plan;
   const chosen = new Set(
     s.entries.filter((e) => e.selected).map((e) => selectionKey(e.periodKey, e.location, e.startDay, e.endDay))
   );
-  const { body, bandStarts, width } = buildGridTable(grid, chosen);
+  const { body, bandStarts } = buildGridTable(grid, chosen, metrics);
+  const width = gridWidth(grid);
   // pdfmake adds a cell's padding to its fixed width, so take it off to land on the page width.
   const widths = [
     TIME_COL,
     ...(grid.splitDays ? [DAYS_COL] : []),
     ...grid.locations.map(() => (width - TIME_COL - (grid.splitDays ? DAYS_COL : 0)) / grid.locations.length),
   ].map((w) => w - 2 * CELL_PAD_X);
+  const bleed = grid.landscape ? LANDSCAPE_BLEED : 0;
   return {
     landscape: grid.landscape,
+    // Everything sits in one block that backs out into the margins by `bleed` on each side.
     stack: [
-      ...pageHeader(eventLabel, s.fullName, undefined, width),
       {
-        table: { headerRows: 1, widths, body },
-        layout: gridTableLayout(bandStarts),
-        margin: [0, 10, 0, 0],
-      },
-      {
-        columns: [
+        stack: [
+          ...pageHeader(eventLabel, s.fullName, undefined, width),
           {
-            canvas: [{ type: 'rect', x: 1, y: 1, w: 22, h: 11, r: 5.5, lineWidth: 1.75, lineColor: INK }],
-            width: 30,
+            table: { headerRows: 1, widths, body },
+            layout: gridTableLayout(bandStarts, metrics),
+            margin: [0, TABLE_TOP_MARGIN, 0, 0],
           },
-          { text: 'Circled classes are yours.', fontSize: 10, color: TEXT_SECONDARY },
+          {
+            columns: [
+              {
+                canvas: [{ type: 'rect', x: 1, y: 1, w: 22, h: 11, r: 5.5, lineWidth: 1.75, lineColor: INK }],
+                width: 30,
+              },
+              { text: 'Circled classes are yours.', fontSize: 10, color: TEXT_SECONDARY },
+            ],
+            margin: [0, 8, 0, 0],
+          },
         ],
-        margin: [0, 8, 0, 0],
+        margin: [-bleed, 0, -bleed, 0],
       },
     ],
   };
@@ -689,15 +790,15 @@ export async function buildFullIndividualSchedulesDoc(
   timeslots: TimeSlot[],
   eventLabel: string
 ): Promise<object> {
-  const grid = schedules.length > 0 ? gridForEntries(schedules[0], timeslots) : undefined;
+  const plan = schedules.length > 0 ? planFullGrid(schedules[0], timeslots) : undefined;
   const content: object[] = schedules.map((s, idx) => {
-    const page = fullPage(s, grid!, eventLabel);
+    const page = fullPage(s, plan!, eventLabel);
     return { stack: page.stack, ...(idx > 0 ? { pageBreak: 'before' } : {}) };
   });
 
   return {
     pageSize: 'LETTER',
-    pageOrientation: grid?.landscape ? 'landscape' : 'portrait',
+    pageOrientation: plan?.grid.landscape ? 'landscape' : 'portrait',
     pageMargins: [MARGIN_X, 44, MARGIN_X, 36],
     footer: pageFooter(eventLabel),
     content,
@@ -736,7 +837,7 @@ export async function buildInterleavedSchedulesDoc(
   eventLabel: string
 ): Promise<object> {
   const content: object[] = [];
-  const grid = fullSchedules.length > 0 ? gridForEntries(fullSchedules[0], timeslots) : undefined;
+  const plan = fullSchedules.length > 0 ? planFullGrid(fullSchedules[0], timeslots) : undefined;
 
   for (const [idx, s] of schedules.entries()) {
     content.push({
@@ -744,7 +845,7 @@ export async function buildInterleavedSchedulesDoc(
       ...(idx > 0 ? { pageBreak: 'before', pageOrientation: 'portrait' } : {}),
     });
     // A wide schedule goes on a landscape page, so it is the one side that turns sideways.
-    const page = fullPage(fullSchedules[idx], grid!, eventLabel);
+    const page = fullPage(fullSchedules[idx], plan!, eventLabel);
     content.push({
       stack: page.stack,
       pageBreak: 'before',

@@ -663,7 +663,7 @@ describe('all-classes individual schedules', () => {
   const build = async (f: FullIndividualSchedule = full) =>
     (await buildFullIndividualSchedulesDoc([f], timeslots, 'WA')) as unknown as Built;
   const tableOf = (doc: Built) =>
-    doc.content[0].stack.find((n) => n.table)! as Required<Built['content'][0]['stack'][0]>;
+    findAll(doc.content[0], (n) => !!n.table && !!n.layout)[0] as unknown as Required<Built['content'][0]['stack'][0]>;
   const circles = (node: unknown) =>
     findAll(node as never, (n) => Array.isArray(n.canvas) && n.canvas[0]?.r != null) as unknown[];
 
@@ -715,6 +715,55 @@ describe('all-classes individual schedules', () => {
     const longWord = await heightOf('Supercalifragilisticexpialidocious');
     expect(wrapped).toBeGreaterThan(one);
     expect(longWord).toBeGreaterThan(one);
+  });
+
+  it('shrinks the type until a crowded grid fits under the name, and keeps it roomy when there is space', async () => {
+    const crowded = (periods: number, rooms: number) => ({
+      ...full,
+      entries: Array.from({ length: periods * rooms }, (_, i) => ({
+        ...e(i === 0 ? 'Class 0' : `Class ${i}`, `P${Math.floor(i / rooms)}`, `Room ${i % rooms}`, false),
+        leader: 'Several Different Leaders, Another Leader, And One More Person',
+      })),
+    });
+    const slots = Array.from({ length: 12 }, (_, i) => ({
+      periodKey: `P${i}`,
+      displayName: `Period ${i}`,
+      startTime: `${8 + i}:00`,
+      endTime: `${8 + i}:50`,
+    }));
+    const sparse = (await buildFullIndividualSchedulesDoc(
+      [crowded(2, 6)],
+      slots.slice(0, 2),
+      'WA'
+    )) as unknown as Built;
+    const dense = (await buildFullIndividualSchedulesDoc([crowded(12, 6)], slots, 'WA')) as unknown as Built;
+    const first = (d: Built) =>
+      findAll(d.content[0], (n) => n.text === 'Class 0' && typeof n.fontSize === 'number')[0].fontSize as number;
+    expect(first(sparse)).toBe(10);
+    expect(first(dense)).toBeLessThan(10);
+  });
+
+  it('settles on the smallest size when nothing would fit', async () => {
+    const slots = Array.from({ length: 60 }, (_, i) => ({
+      periodKey: `P${i}`,
+      displayName: `Period ${i}`,
+      startTime: '08:00',
+      endTime: '08:50',
+    }));
+    const entries = slots.map((t, i) => ({ ...e(`Class ${i}`, t.periodKey, 'Room A', false), leader: 'Lee' }));
+    const doc = (await buildFullIndividualSchedulesDoc([{ ...full, entries }], slots, 'WA')) as unknown as Built;
+    const size = findAll(doc.content[0], (n) => n.text === 'Class 0' && typeof n.fontSize === 'number')[0].fontSize;
+    expect(size as number).toBeCloseTo(5.5, 5);
+  });
+
+  it('backs a landscape table out into the side margins, and not a portrait one', async () => {
+    const wideEntries = ['A', 'B', 'C', 'D', 'E'].map((r) => e(`Class ${r}`, 'MorningFirstPeriod', `Room ${r}`, false));
+    const margins = async (f: FullIndividualSchedule) => {
+      const doc = await build(f);
+      return (doc.content[0].stack[0] as unknown as { margin: number[] }).margin;
+    };
+    expect(await margins({ ...full, entries: wideEntries })).toEqual([-24, 0, -24, 0]);
+    expect(await margins(full)).toEqual([-0, 0, -0, 0]);
   });
 
   it('prints nothing for an empty list of attendees', async () => {
@@ -779,7 +828,8 @@ describe('interleaved individual schedules', () => {
     };
     expect(doc.content).toHaveLength(4);
     expect(doc.content.map((c) => c.pageBreak)).toEqual([undefined, 'before', 'before', 'before']);
-    const widthsOf = (i: number) => doc.content[i].stack.find((n) => n.table)!.table!.widths.length;
+    const widthsOf = (i: number) =>
+      (findAll(doc.content[i], (n) => !!n.table)[0] as unknown as { table: { widths: unknown[] } }).table.widths.length;
     // The standard sheet has three columns; the grid has a time column plus one room.
     expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 2, 3, 2]);
     expect(doc.content[2].stack[1].text).toBe('Bob B');
