@@ -523,37 +523,45 @@ function seededRandom(seed: number): () => number {
 /**
  * A pen-drawn loop around a `width` by `height` box, as points for a pdfmake polyline.
  * It is one stroke that overshoots its own start and crosses it, the way a quick
- * circle ends in a Y or X, with a slight tilt and wobble. The same seed
+ * circle ends in a Y or X, from one side or the other, begun anywhere on the left or right, with a slight tilt and wobble. The same seed
  * always gives the same loop. The squarish exponent keeps the corners of a wide
  * block of text inside the line, and the loop is held inside the box so a stray
  * stroke never crosses into the next cell.
  */
-function handDrawnLoop(width: number, height: number, seed: number): Array<{ x: number; y: number }> {
+export function handDrawnLoop(width: number, height: number, seed: number): Array<{ x: number; y: number }> {
   const random = seededRandom(seed);
   const cx = width / 2;
   const cy = height / 2;
   // Keeps the stroke (and the pen's overshoot) clear of the cell's rules on every side.
   const radiusX = width / 2 - 2.5;
   const radiusY = height / 2 - 3;
-  const exponent = 4.6;
-  // Begins on the right-hand side, where the loop has the most room beside the text for the crossing.
-  const start = (random() - 0.5) * 0.8;
-  const overshoot = 0.9 + random() * 0.4;
-  const tilt = (random() - 0.5) * 0.06;
+  const exponent = 4.2 + random() * 0.8;
+  // Starts on the left or right edge, where there is room beside the text for the crossing, and
+  // sweeps either way round, so neighboring loops are not all begun and finished in the same spot.
+  const start = (random() < 0.65 ? 0 : Math.PI) + (random() - 0.5) * 1.4;
+  const direction = random() < 0.5 ? 1 : -1;
+  const overshoot = 0.8 + random() * 0.8;
+  const tilt = (random() - 0.5) * 0.04;
   const phase = random() * Math.PI * 2;
-  // How far the tail cuts back in by its end: a few points, never as far as the text.
-  const tailDepth = Math.min(0.16, 7 / radiusX);
+  const lopsided = random() * Math.PI * 2;
+  // The tail crosses the start from outside in, or from inside out. Either way it is clear of the text.
+  const inward = random() < 0.55;
+  const tailDepth = Math.max(0.07, Math.min(0.2, (3.8 + random() * 2.2) / radiusX));
+  const tailCurve = 1.3 + random() * 0.9;
+  const [from, to, tailTo] = inward ? [0.96, 1, 1 - tailDepth] : [1, 0.96, 1.02];
   const steps = 72;
   const points: Array<{ x: number; y: number }> = [];
 
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
-    const angle = start + u * (Math.PI * 2 + overshoot);
-    // The loop eases out from 96% to 100% of the box. The overshoot then turns back in,
-    // so the tail starts outside the beginning of the stroke and ends inside it: the two cross.
-    const turns = (angle - start) / (Math.PI * 2);
-    const base = turns <= 1 ? 0.96 + 0.04 * turns : 1 - tailDepth * (((turns - 1) * Math.PI * 2) / overshoot) ** 1.6;
-    const reach = base * (1 + 0.012 * Math.sin(3 * angle + phase));
+    const swept = u * (Math.PI * 2 + overshoot);
+    const angle = start + direction * swept;
+    const turns = swept / (Math.PI * 2);
+    // The main loop drifts from `from` to `to`; the overshoot then heads for `tailTo`,
+    // which is on the other side of where the stroke began, so the tail crosses it.
+    const tail = (((turns - 1) * Math.PI * 2) / overshoot) ** tailCurve;
+    const base = turns <= 1 ? from + (to - from) * turns : to + (tailTo - to) * tail;
+    const reach = base * (1 + 0.012 * Math.sin(3 * angle + phase) + 0.022 * Math.cos(angle - lopsided));
     const c = Math.cos(angle);
     const sn = Math.sin(angle);
     const x = Math.sign(c) * Math.abs(c) ** (2 / exponent) * radiusX * reach;

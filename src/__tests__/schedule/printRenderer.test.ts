@@ -28,6 +28,7 @@ import {
   downloadFullIndividualSchedules,
   buildInterleavedSchedulesDoc,
   downloadInterleavedSchedules,
+  handDrawnLoop,
 } from '~/components/schedule/printRenderer';
 import type { RosterEntry, IndividualSchedule, FullIndividualSchedule } from '~/components/schedule/scheduleBuilder';
 import type { TimeSlot } from '~/components/schedule/models';
@@ -735,6 +736,40 @@ describe('all-classes individual schedules', () => {
     // Every print is the same, but two different classes are not drawn identically.
     expect((await loops())[0].points).toEqual(first.points);
     expect(second.points).not.toEqual(first.points);
+  });
+
+  it('crosses itself for every seed and cell size, begins on either side, and never repeats a shape', async () => {
+    const side = (pts: Pt[], width: number) => (pts[0].x < width / 2 ? 'left' : 'right');
+    for (const [width, height] of [
+      [60, 40],
+      [84, 34],
+      [140, 30],
+      [140, 60],
+    ]) {
+      const starts = new Set<string>();
+      const shapes = new Set<string>();
+      let inward = 0;
+      for (let seed = 0; seed < 300; seed++) {
+        const pts = handDrawnLoop(width, height, seed * 7919 + 13);
+        expect(crossings(pts), `seed ${seed} at ${width}x${height}`).toBeGreaterThanOrEqual(1);
+        for (const p of pts) {
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x).toBeLessThanOrEqual(width);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y).toBeLessThanOrEqual(height);
+        }
+        starts.add(side(pts, width));
+        shapes.add(pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+        // The tail either ends inside where the stroke began, or outside it.
+        const end = pts[pts.length - 1];
+        const from = (p: Pt) => Math.hypot((p.x - width / 2) / width, (p.y - height / 2) / height);
+        if (from(end) < from(pts[0])) inward++;
+      }
+      expect([...starts].sort()).toEqual(['left', 'right']);
+      expect(shapes.size).toBe(300);
+      expect(inward).toBeGreaterThan(40);
+      expect(inward).toBeLessThan(260);
+    }
   });
 
   it('sizes each circle to the lines its class name wraps onto', async () => {
