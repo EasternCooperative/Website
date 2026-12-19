@@ -170,7 +170,7 @@ export default function GenerateStep({
           />
           <PrintCard
             title="Individual schedules, all classes"
-            description="One page per attendee listing every class in every period, with their own marked. No facility map."
+            description="One page per attendee in the master schedule layout: every class in every room, with their own circled. No facility map."
             detail={hasRegistrations ? `${totalAttendees} pages` : 'Needs registrations'}
             icon={<PersonScheduleIcon />}
             onClick={handleFullSchedules}
@@ -179,7 +179,7 @@ export default function GenerateStep({
           />
           <PrintCard
             title="Individual schedules, double-sided"
-            description="Both versions on one sheet of paper: the map schedule on the front, the all-classes schedule on the back. Print two-sided, flipping on the long edge."
+            description="Both versions on one sheet of paper: the map schedule on the front, the all-classes schedule on the back. Print two-sided. With many rooms the back is a landscape page, so it prints turned sideways."
             detail={
               generatingInterleaved
                 ? 'Building maps…'

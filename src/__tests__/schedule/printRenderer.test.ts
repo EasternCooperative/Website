@@ -626,12 +626,12 @@ describe('individual schedules document', () => {
 });
 
 describe('all-classes individual schedules', () => {
-  const e = (name: string, periodKey: string, selected: boolean, extra = {}) => ({
+  const e = (name: string, periodKey: string, location: string, selected: boolean, extra = {}) => ({
     periodKey,
     periodDisplay: periodKey,
     workshopName: name,
     leader: 'Lee',
-    location: 'Chapel A',
+    location,
     startDay: 1,
     endDay: 4,
     selected,
@@ -642,50 +642,106 @@ describe('all-classes individual schedules', () => {
     email: '',
     age: '',
     entries: [
-      e('Pottery', 'MorningFirstPeriod', true),
-      e('Woodworking', 'MorningFirstPeriod', false),
-      e('Archery', 'AfternoonPeriod', false, { endDay: 2 }),
+      e('Pottery', 'MorningFirstPeriod', 'Chapel A', true),
+      e('Woodworking', 'MorningFirstPeriod', 'Shop', false),
+      e('Archery', 'AfternoonPeriod', 'Field', false, { endDay: 2 }),
+      e('Archery', 'AfternoonPeriod', 'Field', true, { startDay: 3 }),
+      e('No Room Yet', 'AfternoonPeriod', '(No Location)', false),
     ],
   };
 
-  it('lists every class, marks the selected ones, and never draws a map', async () => {
+  type Cell = Record<string, unknown>;
+  type Built = {
+    pageOrientation: string;
+    content: Array<{
+      stack: Array<{
+        table?: { body: Cell[][]; widths: number[] };
+        layout?: Record<string, (...a: unknown[]) => unknown>;
+      }>;
+    }>;
+  };
+  const build = async (f: FullIndividualSchedule = full) =>
+    (await buildFullIndividualSchedulesDoc([f], timeslots, 'WA')) as unknown as Built;
+  const tableOf = (doc: Built) =>
+    doc.content[0].stack.find((n) => n.table)! as Required<Built['content'][0]['stack'][0]>;
+  const circles = (node: unknown) =>
+    findAll(node as never, (n) => Array.isArray(n.canvas) && n.canvas[0]?.r != null) as unknown[];
+
+  it("lays classes out like the master schedule, with rooms across and a circle on each of the attendee's", async () => {
     mockCompositeMap.mockClear();
-    const doc = (await buildFullIndividualSchedulesDoc([full], timeslots, 'WA')) as {
-      content: Array<{ stack: Array<{ table?: { body: Array<Array<Record<string, unknown>>> } }> }>;
-    };
-    const table = doc.content[0].stack.find((n) => n.table)!.table!;
-    const rows = table.body.slice(1);
-    const classRows = rows.filter((r) => Array.isArray(r[2]?.text));
-    expect(classRows).toHaveLength(3);
-    const marked = classRows.filter((r) => (r[0].canvas as Array<{ color?: string }>)[0].color === '#000000');
-    expect(marked).toHaveLength(1);
-    expect((marked[0][2].text as Array<{ text: string }>)[0].text).toBe('Pottery');
+    const { table } = tableOf(await build());
+    const text = JSON.stringify(table.body);
+    for (const room of ['Chapel A', 'Shop', 'Field']) expect(text).toContain(room.toUpperCase());
+    for (const name of ['Pottery', 'Woodworking', 'Archery']) expect(text).toContain(name);
+    // A class with no room has no column, as on the master schedule.
+    expect(text).not.toContain('No Room Yet');
+    // Pottery, and the second half of Archery.
+    expect(circles(table.body)).toHaveLength(2);
     expect(mockCompositeMap).not.toHaveBeenCalled();
   });
 
-  it('labels part-event classes with their days and keeps break rows', async () => {
-    const doc = JSON.stringify(await buildFullIndividualSchedulesDoc([full], timeslots, 'WA'));
-    expect(doc).toContain('Days 1–2');
-    expect(doc).toContain('Lunch');
+  it('adds a Days column and half rows for part-event classes, and keeps break rows', async () => {
+    const { table } = tableOf(await build());
+    const text = JSON.stringify(table.body);
+    expect(text).toContain('Days\\n1–2');
+    expect(text).toContain('Days\\n3–4');
+    expect(text).toContain('Lunch');
+    expect(table.widths).toHaveLength(2 + 3);
   });
 
-  it('pads class rows more than break rows and draws heavy outer rules', async () => {
-    const doc = (await buildFullIndividualSchedulesDoc([full], timeslots, 'WA')) as {
-      content: Array<{
-        stack: Array<{ table?: { body: unknown[][]; widths: unknown[] }; layout?: unknown }>;
-      }>;
+  it('drops the Days column when every class runs the whole event', async () => {
+    const whole = { ...full, entries: full.entries.filter((x) => x.endDay === 4 && x.startDay === 1) };
+    const { table } = tableOf(await build(whole));
+    expect(JSON.stringify(table.body)).not.toContain('Days\\n');
+    expect(table.widths).toHaveLength(1 + 2);
+  });
+
+  it('stays portrait for a few rooms and goes landscape for many, as the master schedule does', async () => {
+    expect((await build()).pageOrientation).toBe('portrait');
+    const rooms = ['A', 'B', 'C', 'D', 'E'];
+    const wide = { ...full, entries: rooms.map((r) => e(`Class ${r}`, 'MorningFirstPeriod', `Room ${r}`, false)) };
+    expect((await build(wide)).pageOrientation).toBe('landscape');
+  });
+
+  it('sizes each circle to the lines its class name wraps onto', async () => {
+    const heightOf = async (name: string) => {
+      const others = ['B', 'C', 'D', 'E'].map((r) => e('Other', 'MorningFirstPeriod', `Room ${r}`, false));
+      const f = { ...full, entries: [{ ...e(name, 'MorningFirstPeriod', 'Chapel A', true), leader: '' }, ...others] };
+      const [circle] = circles(tableOf(await build(f)).table.body) as Array<{ canvas: Array<{ h: number }> }>;
+      return circle.canvas[0].h;
     };
-    const { table, layout } = doc.content[0].stack.find((n) => n.table)! as {
-      table: { body: unknown[][]; widths: unknown[] };
-      layout: Record<string, (...a: unknown[]) => unknown>;
-    };
-    const kindsAt = (i: number) => layout.paddingTop(i);
-    // Row 1 is a class row, the Lunch row is a break row.
+    const one = await heightOf('Pottery');
+    const wrapped = await heightOf('Pottery and Ceramics for Everyone Here');
+    const longWord = await heightOf('Supercalifragilisticexpialidocious');
+    expect(wrapped).toBeGreaterThan(one);
+    expect(longWord).toBeGreaterThan(one);
+  });
+
+  it('prints nothing for an empty list of attendees', async () => {
+    const doc = (await buildFullIndividualSchedulesDoc([], timeslots, 'WA')) as { content: unknown[] };
+    expect(doc.content).toEqual([]);
+  });
+
+  it('draws heavy rules around the table and above each period or break, light ones between', async () => {
+    const { table, layout } = tableOf(await build());
+    const node = { table: { body: table.body, widths: table.widths } };
+    const last = table.body.length;
     const lunch = table.body.findIndex((r) => JSON.stringify(r).includes('Lunch'));
-    expect([kindsAt(1), kindsAt(lunch)]).toEqual([4, 3]);
-    expect(layout.paddingBottom(1)).toBe(4);
-    expect(layout.paddingTop(undefined)).toBe(4);
-    expect([layout.paddingLeft(), layout.paddingRight()]).toEqual([6, 6]);
+    expect([layout.hLineWidth(0, node), layout.hLineWidth(last, node), layout.hLineWidth(lunch, node)]).toEqual([
+      1, 1, 1,
+    ]);
+    // Under the header row's class period starts a band; the middle of a split period does not.
+    const split = table.body.findIndex((r) => JSON.stringify(r).includes('Days\\n3–4'));
+    expect(layout.hLineWidth(split, node)).toBe(0.5);
+    expect(layout.hLineColor(split, node)).toBe('#8c8c8c');
+    expect(layout.hLineColor(0, node)).toBe('#000000');
+    const edge = table.widths.length;
+    expect([layout.vLineWidth(0, node), layout.vLineWidth(1, node), layout.vLineWidth(edge, node)]).toEqual([
+      1, 0.5, 1,
+    ]);
+    expect([layout.vLineColor(0, node), layout.vLineColor(1, node)]).toEqual(['#000000', '#bdbdbd']);
+    expect(layout.paddingTop(1)).toBe(layout.paddingBottom(1));
+    expect([layout.paddingLeft(), layout.paddingRight()]).toEqual([3, 3]);
   });
 
   it('downloads under its own file name', async () => {
@@ -714,12 +770,35 @@ describe('interleaved individual schedules', () => {
       [fullPerson('Alice A'), fullPerson('Bob B')],
       timeslots,
       'WA'
-    )) as { content: Array<{ stack: Array<{ text?: string; table?: { widths: unknown[] } }>; pageBreak?: string }> };
+    )) as {
+      content: Array<{
+        stack: Array<{ text?: string; table?: { widths: unknown[] } }>;
+        pageBreak?: string;
+        pageOrientation?: string;
+      }>;
+    };
     expect(doc.content).toHaveLength(4);
     expect(doc.content.map((c) => c.pageBreak)).toEqual([undefined, 'before', 'before', 'before']);
     const widthsOf = (i: number) => doc.content[i].stack.find((n) => n.table)!.table!.widths.length;
-    expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 4, 3, 4]);
+    // The standard sheet has three columns; the grid has a time column plus one room.
+    expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 2, 3, 2]);
     expect(doc.content[2].stack[1].text).toBe('Bob B');
+    expect(doc.content.map((c) => c.pageOrientation)).toEqual([undefined, 'portrait', 'portrait', 'portrait']);
+  });
+
+  it('turns only the all-classes side sideways when there are many rooms', async () => {
+    const rooms = ['A', 'B', 'C', 'D', 'E'];
+    const wide = {
+      ...fullPerson('Alice A'),
+      entries: rooms.map((r) => ({ ...entry, workshopName: `Class ${r}`, location: `Room ${r}`, selected: true })),
+    };
+    const doc = (await buildInterleavedSchedulesDoc(
+      [person('Alice A'), person('Bob B')],
+      [wide, { ...wide, fullName: 'Bob B' }],
+      timeslots,
+      'WA'
+    )) as { content: Array<{ pageOrientation?: string }> };
+    expect(doc.content.map((c) => c.pageOrientation)).toEqual([undefined, 'landscape', 'portrait', 'landscape']);
   });
 
   it('prints the event name as the footer, with no page numbers', async () => {
@@ -727,6 +806,11 @@ describe('interleaved individual schedules', () => {
       footer: (page: number, count: number) => { text: string };
     };
     expect(doc.footer(3, 200).text).toBe('WA');
+  });
+
+  it('prints nothing for no attendees', async () => {
+    const doc = (await buildInterleavedSchedulesDoc([], [], timeslots, 'WA')) as { content: unknown[] };
+    expect(doc.content).toEqual([]);
   });
 
   it('downloads under its own file name', async () => {

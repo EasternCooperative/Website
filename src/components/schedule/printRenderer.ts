@@ -1,15 +1,11 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatTimeRange } from './timeUtils';
-import type { TimeSlot } from './models';
-import type {
-  RosterEntry,
-  IndividualSchedule,
-  AttendeeScheduleEntry,
-  FullIndividualSchedule,
-  FullScheduleEntry,
-} from './scheduleBuilder';
+import type { TimeSlot, Workshop } from './models';
+import type { RosterEntry, IndividualSchedule, AttendeeScheduleEntry, FullIndividualSchedule } from './scheduleBuilder';
 import { compositeMap } from './mapCompositor';
+import { buildMasterSchedule } from './scheduleBuilder';
+import { buildScheduleGrid, type GridCellItem, type ScheduleGridModel } from './scheduleGrid';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (pdfMake as any).vfs = ((pdfFonts as any).pdfMake?.vfs ?? (pdfFonts as any).vfs) as Record<string, string>;
@@ -66,12 +62,12 @@ function titleFontSize(title: string): number {
   return Math.max(TITLE_MIN_SIZE, Math.min(TITLE_SIZE, fits));
 }
 
-function pageHeader(eventLabel: string, title: string, subtitle?: string): object[] {
+function pageHeader(eventLabel: string, title: string, subtitle?: string, width = CONTENT_WIDTH): object[] {
   return [
     eyebrow(eventLabel),
     { text: title, fontSize: titleFontSize(title), bold: true, color: INK, margin: [0, 2, 0, subtitle ? 0 : 6] },
     ...(subtitle ? [{ text: subtitle, fontSize: 14, color: TEXT_SECONDARY, margin: [0, 1, 0, 6] }] : []),
-    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: CONTENT_WIDTH, y2: 0, lineWidth: 1.5, lineColor: INK }] },
+    { canvas: [{ type: 'line', x1: 0, y1: 0, x2: width, y2: 0, lineWidth: 1.5, lineColor: INK }] },
   ];
 }
 
@@ -430,131 +426,262 @@ export async function downloadIndividualSchedules(
 // Individual Schedules, all classes
 // ---------------------------------------------------------------------------
 //
-// The alternative to the sheet above: every class in every period is listed, and
-// the attendee's own are marked. The mark has to survive a black-and-white
-// printer, so it is a filled box in its own column, plus bold type and a gray
-// band across the row. There is no facility map: a full catalog fills the page.
+// The alternative to the sheet above, laid out like the master schedule: rooms
+// across, class periods down, and a Days column when some class runs only half
+// the event. The attendee's own classes are circled, which reads on a
+// black-and-white printer. Pages go landscape when the master schedule does.
 
-const MARK_SIZE = 10;
+const PORTRAIT_WIDTH = PAGE_WIDTH;
+const LANDSCAPE_WIDTH = 792;
+const TIME_COL = 58;
+const DAYS_COL = 34;
+const CELL_PAD_X = 3;
+const CELL_PAD_Y = 3;
+const CIRCLE_INSET_X = 6;
+const CIRCLE_INSET_Y = 5;
+const NAME_SIZE = 10;
+const LEADER_SIZE = 8.5;
+const LINE_HEIGHT = 1.17;
+// Roboto averages a little under these fractions of the font size per character.
+// Slightly generous on purpose: a circle a touch too big beats one cutting a word.
+const REGULAR_CHAR_EM = 0.52;
+const BOLD_CHAR_EM = 0.58;
 
-function markCell(selected: boolean, fillColor?: string): object {
-  return {
-    canvas: [
-      selected
-        ? { type: 'rect', x: 0.5, y: 1.5, w: MARK_SIZE, h: MARK_SIZE, color: INK, lineWidth: 1, lineColor: INK }
-        : { type: 'rect', x: 0.5, y: 1.5, w: MARK_SIZE, h: MARK_SIZE, lineWidth: 0.75, lineColor: RULE },
-    ],
-    ...(fillColor ? { fillColor } : {}),
+/** How many lines `text` takes when word-wrapped into `width` points. */
+function wrappedLines(text: string, fontSize: number, width: number, bold: boolean): number {
+  const charWidth = fontSize * (bold ? BOLD_CHAR_EM : REGULAR_CHAR_EM);
+  const maxChars = Math.max(1, Math.floor(width / charWidth));
+  let lines = 1;
+  let used = 0;
+  // Places a word at the start of a line, spilling over extra lines when it alone is too long.
+  const startLine = (len: number) => {
+    lines += Math.ceil(len / maxChars) - 1;
+    used = len % maxChars || Math.min(len, maxChars);
   };
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (used === 0) {
+      startLine(word.length);
+    } else if (used + 1 + word.length <= maxChars) {
+      used += 1 + word.length;
+    } else {
+      lines += 1;
+      startLine(word.length);
+    }
+  }
+  return lines;
 }
 
-function fullClassRow(e: FullScheduleEntry, timeCell: object): object[] {
-  const fill = e.selected ? BAND_FILL : undefined;
-  const text: object[] = [{ text: e.workshopName, bold: e.selected, color: e.selected ? INK : TEXT_SECONDARY }];
-  if (e.leader) text.push({ text: `  ${e.leader}`, italics: true, color: e.selected ? TEXT_SECONDARY : TEXT_FAINT });
-  if (!isFullSpan(e)) {
-    text.push({ text: `  ${daysLabel(e.startDay, e.endDay)}`, bold: true, fontSize: 8.5, color: TEXT_SECONDARY });
+/** One class in the grid, with a circle around it when it is one of the attendee's. */
+function gridClassCell(item: GridCellItem, selected: boolean, colWidth: number, extra: object = {}): object {
+  const textWidth = colWidth - 2 * CELL_PAD_X - 2 * CIRCLE_INSET_X;
+  const textHeight =
+    wrappedLines(item.name, NAME_SIZE, textWidth, true) * NAME_SIZE * LINE_HEIGHT +
+    (item.leader ? wrappedLines(item.leader, LEADER_SIZE, textWidth, false) * LEADER_SIZE * LINE_HEIGHT : 0);
+  const circleHeight = textHeight + 2 * CIRCLE_INSET_Y;
+  const circleWidth = colWidth - 2 * CELL_PAD_X;
+
+  const stack: object[] = [];
+  if (selected) {
+    stack.push({
+      canvas: [
+        {
+          type: 'rect',
+          x: 1,
+          y: 1,
+          w: circleWidth - 2,
+          h: circleHeight - 2,
+          r: Math.min((circleHeight - 2) / 2, 11),
+          lineWidth: 1.75,
+          lineColor: INK,
+        },
+      ],
+      relativePosition: { x: 0, y: 0 },
+    });
   }
-  return [
-    markCell(e.selected, fill),
-    timeCell,
-    { text, fontSize: 10.5, ...(fill ? { fillColor: fill } : {}) },
-    {
-      text: hasRoom(e.location) ? e.location : '',
-      fontSize: 10.5,
-      bold: e.selected,
-      color: e.selected ? INK : TEXT_SECONDARY,
-      ...(fill ? { fillColor: fill } : {}),
-    },
-  ];
+  stack.push({
+    stack: [
+      { text: item.name, bold: true, fontSize: NAME_SIZE, color: INK },
+      ...(item.leader ? [{ text: item.leader, italics: true, fontSize: LEADER_SIZE, color: TEXT_SECONDARY }] : []),
+    ],
+    alignment: 'center',
+    margin: [CIRCLE_INSET_X, CIRCLE_INSET_Y, CIRCLE_INSET_X, CIRCLE_INSET_Y],
+  });
+  return { stack, ...extra };
 }
 
-function buildFullScheduleTable(
-  s: FullIndividualSchedule,
-  timeslots: TimeSlot[]
-): { body: object[][]; kinds: RowKind[] } {
-  const byPeriod = new Map<string, FullScheduleEntry[]>();
-  for (const entry of s.entries) {
-    const list = byPeriod.get(entry.periodKey) ?? [];
-    list.push(entry);
-    byPeriod.set(entry.periodKey, list);
-  }
+/** The grid is the same for everyone, so it is rebuilt from any one attendee's class list. */
+function gridForEntries(s: FullIndividualSchedule, timeslots: TimeSlot[]): ScheduleGridModel {
+  const workshops: Workshop[] = s.entries
+    .filter((e) => hasRoom(e.location))
+    .map((e) => ({
+      name: e.workshopName,
+      leader: e.leader,
+      location: e.location,
+      period: { sheetName: e.periodKey, displayName: e.periodDisplay },
+      duration: { startDay: e.startDay, endDay: e.endDay },
+      selections: [],
+    }));
+  return buildScheduleGrid(buildMasterSchedule(workshops, timeslots));
+}
+
+const selectionKey = (periodKey: string, location: string, startDay: number, endDay: number) =>
+  `${periodKey}\u0000${location}\u0000${startDay}\u0000${endDay}`;
+
+interface GridTable {
+  body: object[][];
+  /** Row indexes that start a class period or a break band; they get a heavier rule above. */
+  bandStarts: Set<number>;
+  width: number;
+}
+
+function buildGridTable(grid: ScheduleGridModel, chosen: Set<string>): GridTable {
+  const pageWidth = grid.landscape ? LANDSCAPE_WIDTH : PORTRAIT_WIDTH;
+  const width = pageWidth - 2 * MARGIN_X;
+  const fixed = TIME_COL + (grid.splitDays ? DAYS_COL : 0);
+  const roomWidth = (width - fixed) / Math.max(grid.locations.length, 1);
+  const columns = 1 + (grid.splitDays ? 1 : 0) + grid.locations.length;
 
   const headerCell = (text: string) => ({
     text: text.toUpperCase(),
     bold: true,
-    fontSize: 9,
+    fontSize: 8.5,
     color: INK,
-    characterSpacing: 0.8,
+    characterSpacing: 0.6,
     fillColor: BAND_FILL,
   });
-  const body: object[][] = [[headerCell(''), headerCell('Time'), headerCell('Class'), headerCell('Room')]];
-  const kinds: RowKind[] = ['header'];
+  const body: object[][] = [
+    [
+      headerCell('Time'),
+      ...(grid.splitDays ? [headerCell('Days')] : []),
+      ...grid.locations.map((loc) => headerCell(loc)),
+    ],
+  ];
+  const bandStarts = new Set<number>();
+  const empty = { text: '' };
+  const daysCell = (range: string) => ({ text: `Days\n${range}`, fontSize: 8, color: TEXT_SECONDARY });
 
-  for (const ts of timeslots) {
-    const entries = [...(byPeriod.get(ts.periodKey) ?? [])].sort(
-      (a, b) => a.startDay - b.startDay || a.workshopName.localeCompare(b.workshopName)
-    );
-    const timeStr = formatTimeRange(ts.startTime, ts.endTime);
-    const timeCell = (extra: object = {}) => ({
-      text: timeStr || ts.displayName,
-      fontSize: 10.5,
-      bold: true,
-      color: INK,
-      noWrap: !!timeStr,
-      ...extra,
-    });
-
-    if (entries.length > 0) {
-      entries.forEach((entry, i) => {
-        body.push(fullClassRow(entry, i === 0 ? timeCell({ rowSpan: entries.length }) : {}));
-        kinds.push('class');
-      });
-    } else if (ts.isCustom) {
-      const isMeal = /breakfast|lunch|dinner/i.test(ts.periodKey);
-      const cell = { fontSize: 10.5, color: TEXT_SECONDARY, fillColor: BREAK_FILL };
+  for (const row of grid.rows) {
+    bandStarts.add(body.length);
+    if (row.kind === 'break') {
       body.push([
-        { text: '', fillColor: BREAK_FILL },
-        timeCell({ bold: false, color: TEXT_SECONDARY, fillColor: BREAK_FILL }),
-        { text: ts.displayName, bold: true, ...cell },
-        { text: isMeal ? 'Dining Hall' : '', ...cell },
+        {
+          text: row.timeText ? `${row.label}  ·  ${row.timeText}` : row.label,
+          colSpan: columns,
+          alignment: 'center',
+          bold: true,
+          fontSize: 10,
+          color: INK,
+          fillColor: BREAK_FILL,
+        },
+        ...Array.from({ length: columns - 1 }, () => ({})),
       ]);
-      kinds.push('break');
+      continue;
+    }
+
+    const timeCell = (extra: object = {}) =>
+      row.startText
+        ? {
+            stack: [
+              { text: row.endText ? `${row.startText} -` : row.startText, noWrap: true },
+              ...(row.endText ? [{ text: row.endText, noWrap: true }] : []),
+            ],
+            bold: true,
+            fontSize: 9.5,
+            color: INK,
+            ...extra,
+          }
+        : { text: row.displayName, bold: true, fontSize: 9.5, color: INK, ...extra };
+    const classCell = (item: GridCellItem | undefined, startDay: number, endDay: number, extra: object = {}) =>
+      item
+        ? gridClassCell(item, chosen.has(selectionKey(row.periodKey, cellLocation, startDay, endDay)), roomWidth, extra)
+        : { text: '', ...extra };
+    let cellLocation = '';
+
+    if (!grid.splitDays) {
+      body.push([
+        timeCell(),
+        ...row.cells.map((c) => {
+          cellLocation = c.location;
+          return classCell(c.fourDay, 1, 4);
+        }),
+      ]);
+    } else {
+      body.push([
+        timeCell({ rowSpan: 2 }),
+        daysCell('1–2'),
+        ...row.cells.map((c) => {
+          cellLocation = c.location;
+          return c.fourDay ? classCell(c.fourDay, 1, 4, { rowSpan: 2 }) : classCell(c.half12, 1, 2);
+        }),
+      ]);
+      body.push([
+        empty,
+        daysCell('3–4'),
+        ...row.cells.map((c) => {
+          cellLocation = c.location;
+          return c.fourDay ? empty : classCell(c.half34, 3, 4);
+        }),
+      ]);
     }
   }
 
-  return { body, kinds };
+  return { body, bandStarts, width };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function fullScheduleTableLayout(kinds: RowKind[]): any {
-  const pad = (i?: number) => (i != null && kinds[i] === 'break' ? 3 : 4);
+function gridTableLayout(bandStarts: Set<number>): any {
+  const edge = (i: number, node: { table: { body: unknown[] } }) => i === 0 || i === node.table.body.length;
   return {
-    ...scheduleTableLayout(kinds, 'roomy'),
-    paddingTop: pad,
-    paddingBottom: pad,
-    paddingLeft: () => 6,
-    paddingRight: () => 6,
+    paddingLeft: () => CELL_PAD_X,
+    paddingRight: () => CELL_PAD_X,
+    paddingTop: () => CELL_PAD_Y,
+    paddingBottom: () => CELL_PAD_Y,
+    hLineWidth: (i: number, node: { table: { body: unknown[] } }) => (edge(i, node) || bandStarts.has(i) ? 1 : 0.5),
+    hLineColor: (i: number, node: { table: { body: unknown[] } }) => (edge(i, node) || bandStarts.has(i) ? INK : RULE),
+    vLineWidth: (i: number, node: { table: { widths: unknown[] } }) =>
+      i === 0 || i === node.table.widths.length ? 1 : 0.5,
+    vLineColor: (i: number, node: { table: { widths: unknown[] } }) =>
+      i === 0 || i === node.table.widths.length ? INK : RULE_LIGHT,
   };
 }
 
-function fullPageStack(s: FullIndividualSchedule, timeslots: TimeSlot[], eventLabel: string): object[] {
-  const { body, kinds } = buildFullScheduleTable(s, timeslots);
-  return [
-    ...pageHeader(eventLabel, s.fullName),
-    {
-      table: { headerRows: 1, widths: [MARK_SIZE + 2, 'auto', '*', 'auto'], body },
-      layout: fullScheduleTableLayout(kinds),
-      margin: [0, 10, 0, 0],
-    },
-    {
-      columns: [
-        { canvas: [{ type: 'rect', x: 0, y: 1, w: 11, h: 11, color: INK }], width: 17 },
-        { text: 'Your classes. Everything else is also on offer.', fontSize: 10, color: TEXT_SECONDARY },
-      ],
-      margin: [0, 8, 0, 0],
-    },
-  ];
+interface FullPage {
+  stack: object[];
+  landscape: boolean;
+}
+
+function fullPage(s: FullIndividualSchedule, grid: ScheduleGridModel, eventLabel: string): FullPage {
+  const chosen = new Set(
+    s.entries.filter((e) => e.selected).map((e) => selectionKey(e.periodKey, e.location, e.startDay, e.endDay))
+  );
+  const { body, bandStarts, width } = buildGridTable(grid, chosen);
+  // pdfmake adds a cell's padding to its fixed width, so take it off to land on the page width.
+  const widths = [
+    TIME_COL,
+    ...(grid.splitDays ? [DAYS_COL] : []),
+    ...grid.locations.map(() => (width - TIME_COL - (grid.splitDays ? DAYS_COL : 0)) / grid.locations.length),
+  ].map((w) => w - 2 * CELL_PAD_X);
+  return {
+    landscape: grid.landscape,
+    stack: [
+      ...pageHeader(eventLabel, s.fullName, undefined, width),
+      {
+        table: { headerRows: 1, widths, body },
+        layout: gridTableLayout(bandStarts),
+        margin: [0, 10, 0, 0],
+      },
+      {
+        columns: [
+          {
+            canvas: [{ type: 'rect', x: 1, y: 1, w: 22, h: 11, r: 5.5, lineWidth: 1.75, lineColor: INK }],
+            width: 30,
+          },
+          { text: 'Circled classes are yours.', fontSize: 10, color: TEXT_SECONDARY },
+        ],
+        margin: [0, 8, 0, 0],
+      },
+    ],
+  };
 }
 
 export async function buildFullIndividualSchedulesDoc(
@@ -562,13 +689,15 @@ export async function buildFullIndividualSchedulesDoc(
   timeslots: TimeSlot[],
   eventLabel: string
 ): Promise<object> {
-  const content: object[] = schedules.map((s, idx) => ({
-    stack: fullPageStack(s, timeslots, eventLabel),
-    ...(idx > 0 ? { pageBreak: 'before' } : {}),
-  }));
+  const grid = schedules.length > 0 ? gridForEntries(schedules[0], timeslots) : undefined;
+  const content: object[] = schedules.map((s, idx) => {
+    const page = fullPage(s, grid!, eventLabel);
+    return { stack: page.stack, ...(idx > 0 ? { pageBreak: 'before' } : {}) };
+  });
 
   return {
     pageSize: 'LETTER',
+    pageOrientation: grid?.landscape ? 'landscape' : 'portrait',
     pageMargins: [MARGIN_X, 44, MARGIN_X, 36],
     footer: pageFooter(eventLabel),
     content,
@@ -607,14 +736,20 @@ export async function buildInterleavedSchedulesDoc(
   eventLabel: string
 ): Promise<object> {
   const content: object[] = [];
+  const grid = fullSchedules.length > 0 ? gridForEntries(fullSchedules[0], timeslots) : undefined;
 
   for (const [idx, s] of schedules.entries()) {
-    const full = fullSchedules[idx];
     content.push({
       stack: await individualPageStack(s, timeslots, eventLabel),
-      ...(idx > 0 ? { pageBreak: 'before' } : {}),
+      ...(idx > 0 ? { pageBreak: 'before', pageOrientation: 'portrait' } : {}),
     });
-    content.push({ stack: fullPageStack(full, timeslots, eventLabel), pageBreak: 'before' });
+    // A wide schedule goes on a landscape page, so it is the one side that turns sideways.
+    const page = fullPage(fullSchedules[idx], grid!, eventLabel);
+    content.push({
+      stack: page.stack,
+      pageBreak: 'before',
+      pageOrientation: page.landscape ? 'landscape' : 'portrait',
+    });
   }
 
   return {

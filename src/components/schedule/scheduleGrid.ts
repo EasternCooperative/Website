@@ -22,6 +22,7 @@ export type ScheduleGridRow =
   | { kind: 'break'; label: string; timeText: string }
   | {
       kind: 'period';
+      periodKey: string;
       timeText: string;
       /** Start and end as separate strings so the time column can stack them instead of wrapping mid-time. */
       startText: string;
@@ -74,6 +75,7 @@ export function buildScheduleGrid(data: MasterScheduleData): ScheduleGridModel {
 
     return {
       kind: 'period',
+      periodKey: ts.periodKey,
       timeText,
       startText: ts.startTime ? formatTime(ts.startTime) : '',
       endText: ts.startTime && ts.endTime ? formatTime(ts.endTime) : '',
