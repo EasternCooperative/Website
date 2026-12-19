@@ -2,7 +2,13 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import { formatTimeRange } from './timeUtils';
 import type { TimeSlot } from './models';
-import type { RosterEntry, IndividualSchedule, AttendeeScheduleEntry } from './scheduleBuilder';
+import type {
+  RosterEntry,
+  IndividualSchedule,
+  AttendeeScheduleEntry,
+  FullIndividualSchedule,
+  FullScheduleEntry,
+} from './scheduleBuilder';
 import { compositeMap } from './mapCompositor';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -345,6 +351,46 @@ function scheduleTableLayout(kinds: RowKind[], density: Density): any {
   };
 }
 
+async function individualPageStack(
+  s: IndividualSchedule,
+  timeslots: TimeSlot[],
+  eventLabel: string
+): Promise<object[]> {
+  const { body, kinds, hasSplit } = buildScheduleTable(s, timeslots);
+  const density = scheduleDensity(kinds, hasSplit);
+
+  // Collect unique locations for this attendee (exclude placeholder)
+  const locations = Array.from(new Set(s.entries.map((e) => e.location).filter(hasRoom)));
+  const mapSvg = await compositeMap(locations);
+
+  return [
+    ...pageHeader(eventLabel, s.fullName),
+    {
+      table: { headerRows: 1, widths: ['auto', '*', 'auto'], body },
+      layout: scheduleTableLayout(kinds, density),
+      margin: [0, 10, 0, 0],
+    },
+    {
+      svg: mapSvg,
+      width: MAP_WIDTH[density],
+      alignment: 'center',
+      margin: [0, 8, 0, 0],
+    },
+    // Legend: every evacuation-style map explains its symbols. Only shown when rooms are highlighted.
+    ...(locations.length > 0
+      ? [
+          {
+            columns: [
+              { canvas: [{ type: 'rect', x: 0, y: 1, w: 11, h: 11, color: '#222222' }], width: 17 },
+              { text: 'Rooms where your classes meet', fontSize: 10, color: TEXT_SECONDARY },
+            ],
+            margin: [0, 2, 0, 0],
+          },
+        ]
+      : []),
+  ];
+}
+
 export async function buildIndividualSchedulesDoc(
   schedules: IndividualSchedule[],
   timeslots: TimeSlot[],
@@ -353,40 +399,8 @@ export async function buildIndividualSchedulesDoc(
   const content: object[] = [];
 
   for (const [idx, s] of schedules.entries()) {
-    const { body, kinds, hasSplit } = buildScheduleTable(s, timeslots);
-    const density = scheduleDensity(kinds, hasSplit);
-
-    // Collect unique locations for this attendee (exclude placeholder)
-    const locations = Array.from(new Set(s.entries.map((e) => e.location).filter(hasRoom)));
-    const mapSvg = await compositeMap(locations);
-
     content.push({
-      stack: [
-        ...pageHeader(eventLabel, s.fullName),
-        {
-          table: { headerRows: 1, widths: ['auto', '*', 'auto'], body },
-          layout: scheduleTableLayout(kinds, density),
-          margin: [0, 10, 0, 0],
-        },
-        {
-          svg: mapSvg,
-          width: MAP_WIDTH[density],
-          alignment: 'center',
-          margin: [0, 8, 0, 0],
-        },
-        // Legend: every evacuation-style map explains its symbols. Only shown when rooms are highlighted.
-        ...(locations.length > 0
-          ? [
-              {
-                columns: [
-                  { canvas: [{ type: 'rect', x: 0, y: 1, w: 11, h: 11, color: '#222222' }], width: 17 },
-                  { text: 'Rooms where your classes meet', fontSize: 10, color: TEXT_SECONDARY },
-                ],
-                margin: [0, 2, 0, 0],
-              },
-            ]
-          : []),
-      ],
+      stack: await individualPageStack(s, timeslots, eventLabel),
       ...(idx > 0 ? { pageBreak: 'before' } : {}),
     });
   }
@@ -410,4 +424,223 @@ export async function downloadIndividualSchedules(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .createPdf(doc as any)
     .download(`${eventLabel}_IndividualSchedules.pdf`);
+}
+
+// ---------------------------------------------------------------------------
+// Individual Schedules, all classes
+// ---------------------------------------------------------------------------
+//
+// The alternative to the sheet above: every class in every period is listed, and
+// the attendee's own are marked. The mark has to survive a black-and-white
+// printer, so it is a filled box in its own column, plus bold type and a gray
+// band across the row. There is no facility map: a full catalog fills the page.
+
+const MARK_SIZE = 10;
+
+function markCell(selected: boolean, fillColor?: string): object {
+  return {
+    canvas: [
+      selected
+        ? { type: 'rect', x: 0.5, y: 1.5, w: MARK_SIZE, h: MARK_SIZE, color: INK, lineWidth: 1, lineColor: INK }
+        : { type: 'rect', x: 0.5, y: 1.5, w: MARK_SIZE, h: MARK_SIZE, lineWidth: 0.75, lineColor: RULE },
+    ],
+    ...(fillColor ? { fillColor } : {}),
+  };
+}
+
+function fullClassRow(e: FullScheduleEntry, timeCell: object): object[] {
+  const fill = e.selected ? BAND_FILL : undefined;
+  const text: object[] = [{ text: e.workshopName, bold: e.selected, color: e.selected ? INK : TEXT_SECONDARY }];
+  if (e.leader) text.push({ text: `  ${e.leader}`, italics: true, color: e.selected ? TEXT_SECONDARY : TEXT_FAINT });
+  if (!isFullSpan(e)) {
+    text.push({ text: `  ${daysLabel(e.startDay, e.endDay)}`, bold: true, fontSize: 8.5, color: TEXT_SECONDARY });
+  }
+  return [
+    markCell(e.selected, fill),
+    timeCell,
+    { text, fontSize: 10.5, ...(fill ? { fillColor: fill } : {}) },
+    {
+      text: hasRoom(e.location) ? e.location : '',
+      fontSize: 10.5,
+      bold: e.selected,
+      color: e.selected ? INK : TEXT_SECONDARY,
+      ...(fill ? { fillColor: fill } : {}),
+    },
+  ];
+}
+
+function buildFullScheduleTable(
+  s: FullIndividualSchedule,
+  timeslots: TimeSlot[]
+): { body: object[][]; kinds: RowKind[] } {
+  const byPeriod = new Map<string, FullScheduleEntry[]>();
+  for (const entry of s.entries) {
+    const list = byPeriod.get(entry.periodKey) ?? [];
+    list.push(entry);
+    byPeriod.set(entry.periodKey, list);
+  }
+
+  const headerCell = (text: string) => ({
+    text: text.toUpperCase(),
+    bold: true,
+    fontSize: 9,
+    color: INK,
+    characterSpacing: 0.8,
+    fillColor: BAND_FILL,
+  });
+  const body: object[][] = [[headerCell(''), headerCell('Time'), headerCell('Class'), headerCell('Room')]];
+  const kinds: RowKind[] = ['header'];
+
+  for (const ts of timeslots) {
+    const entries = [...(byPeriod.get(ts.periodKey) ?? [])].sort(
+      (a, b) => a.startDay - b.startDay || a.workshopName.localeCompare(b.workshopName)
+    );
+    const timeStr = formatTimeRange(ts.startTime, ts.endTime);
+    const timeCell = (extra: object = {}) => ({
+      text: timeStr || ts.displayName,
+      fontSize: 10.5,
+      bold: true,
+      color: INK,
+      noWrap: !!timeStr,
+      ...extra,
+    });
+
+    if (entries.length > 0) {
+      entries.forEach((entry, i) => {
+        body.push(fullClassRow(entry, i === 0 ? timeCell({ rowSpan: entries.length }) : {}));
+        kinds.push('class');
+      });
+    } else if (ts.isCustom) {
+      const isMeal = /breakfast|lunch|dinner/i.test(ts.periodKey);
+      const cell = { fontSize: 10.5, color: TEXT_SECONDARY, fillColor: BREAK_FILL };
+      body.push([
+        { text: '', fillColor: BREAK_FILL },
+        timeCell({ bold: false, color: TEXT_SECONDARY, fillColor: BREAK_FILL }),
+        { text: ts.displayName, bold: true, ...cell },
+        { text: isMeal ? 'Dining Hall' : '', ...cell },
+      ]);
+      kinds.push('break');
+    }
+  }
+
+  return { body, kinds };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fullScheduleTableLayout(kinds: RowKind[]): any {
+  const pad = (i?: number) => (i != null && kinds[i] === 'break' ? 3 : 4);
+  return {
+    ...scheduleTableLayout(kinds, 'roomy'),
+    paddingTop: pad,
+    paddingBottom: pad,
+    paddingLeft: () => 6,
+    paddingRight: () => 6,
+  };
+}
+
+function fullPageStack(s: FullIndividualSchedule, timeslots: TimeSlot[], eventLabel: string): object[] {
+  const { body, kinds } = buildFullScheduleTable(s, timeslots);
+  return [
+    ...pageHeader(eventLabel, s.fullName),
+    {
+      table: { headerRows: 1, widths: [MARK_SIZE + 2, 'auto', '*', 'auto'], body },
+      layout: fullScheduleTableLayout(kinds),
+      margin: [0, 10, 0, 0],
+    },
+    {
+      columns: [
+        { canvas: [{ type: 'rect', x: 0, y: 1, w: 11, h: 11, color: INK }], width: 17 },
+        { text: 'Your classes. Everything else is also on offer.', fontSize: 10, color: TEXT_SECONDARY },
+      ],
+      margin: [0, 8, 0, 0],
+    },
+  ];
+}
+
+export async function buildFullIndividualSchedulesDoc(
+  schedules: FullIndividualSchedule[],
+  timeslots: TimeSlot[],
+  eventLabel: string
+): Promise<object> {
+  const content: object[] = schedules.map((s, idx) => ({
+    stack: fullPageStack(s, timeslots, eventLabel),
+    ...(idx > 0 ? { pageBreak: 'before' } : {}),
+  }));
+
+  return {
+    pageSize: 'LETTER',
+    pageMargins: [MARGIN_X, 44, MARGIN_X, 36],
+    footer: pageFooter(eventLabel),
+    content,
+  };
+}
+
+export async function downloadFullIndividualSchedules(
+  schedules: FullIndividualSchedule[],
+  timeslots: TimeSlot[],
+  eventLabel: string
+): Promise<void> {
+  const doc = await buildFullIndividualSchedulesDoc(schedules, timeslots, eventLabel);
+  pdfMake
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .createPdf(doc as any)
+    .download(`${eventLabel}_IndividualSchedules_AllClasses.pdf`);
+}
+
+// ---------------------------------------------------------------------------
+// Individual Schedules, interleaved for double-sided printing
+// ---------------------------------------------------------------------------
+
+/**
+ * Each attendee's standard sheet followed by their all-classes sheet, so a
+ * double-sided print puts both on one piece of paper (map side first). This
+ * relies on every sheet being exactly one page; a sheet that spilled onto a
+ * second page would shift every later attendee onto the wrong side.
+ *
+ * `schedules` and `fullSchedules` must list the same attendees in the same order,
+ * as `buildIndividualSchedules` and `buildFullIndividualSchedules` do.
+ */
+export async function buildInterleavedSchedulesDoc(
+  schedules: IndividualSchedule[],
+  fullSchedules: FullIndividualSchedule[],
+  timeslots: TimeSlot[],
+  eventLabel: string
+): Promise<object> {
+  const content: object[] = [];
+
+  for (const [idx, s] of schedules.entries()) {
+    const full = fullSchedules[idx];
+    content.push({
+      stack: await individualPageStack(s, timeslots, eventLabel),
+      ...(idx > 0 ? { pageBreak: 'before' } : {}),
+    });
+    content.push({ stack: fullPageStack(full, timeslots, eventLabel), pageBreak: 'before' });
+  }
+
+  return {
+    pageSize: 'LETTER',
+    pageMargins: [MARGIN_X, 44, MARGIN_X, 36],
+    // Page numbers would count both sides and read as "Page 3 of 200" for the second person.
+    footer: () => ({
+      text: eventLabel,
+      alignment: 'center',
+      fontSize: 9,
+      color: TEXT_SECONDARY,
+      margin: [0, 12, 0, 0],
+    }),
+    content,
+  };
+}
+
+export async function downloadInterleavedSchedules(
+  schedules: IndividualSchedule[],
+  fullSchedules: FullIndividualSchedule[],
+  timeslots: TimeSlot[],
+  eventLabel: string
+): Promise<void> {
+  const doc = await buildInterleavedSchedulesDoc(schedules, fullSchedules, timeslots, eventLabel);
+  pdfMake
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .createPdf(doc as any)
+    .download(`${eventLabel}_IndividualSchedules_DoubleSided.pdf`);
 }

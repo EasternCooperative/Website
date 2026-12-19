@@ -37,6 +37,20 @@ export interface IndividualSchedule {
   entries: AttendeeScheduleEntry[];
 }
 
+/** One class in the full-catalog version of an attendee's schedule. */
+export interface FullScheduleEntry extends AttendeeScheduleEntry {
+  /** True when this attendee signed up for this class (first choice). */
+  selected: boolean;
+}
+
+export interface FullIndividualSchedule {
+  fullName: string;
+  email: string;
+  age: string;
+  /** Every class in the event, with the attendee's own marked `selected`. */
+  entries: FullScheduleEntry[];
+}
+
 export function buildMasterSchedule(workshops: Workshop[], timeslots: TimeSlot[]): MasterScheduleData {
   const locations = Array.from(new Set(workshops.filter((w) => w.location).map((w) => w.location))).sort((a, b) =>
     a.localeCompare(b)
@@ -107,6 +121,39 @@ export function buildIndividualSchedules(workshops: Workshop[], timeslots: TimeS
     const [aLast, aFirst] = splitName(a.fullName);
     const [bLast, bFirst] = splitName(b.fullName);
     return aLast.localeCompare(bLast) || aFirst.localeCompare(bFirst);
+  });
+}
+
+/**
+ * Same attendees and order as `buildIndividualSchedules`, but each carries every
+ * class in the event with the ones they signed up for marked.
+ */
+export function buildFullIndividualSchedules(workshops: Workshop[], timeslots: TimeSlot[]): FullIndividualSchedule[] {
+  const slotDisplayMap = new Map<string, string>(timeslots.map((ts) => [ts.periodKey, ts.displayName]));
+  const classId = (periodKey: string, name: string, startDay: number, endDay: number) =>
+    `${periodKey}\u0000${name}\u0000${startDay}\u0000${endDay}`;
+
+  const catalog: AttendeeScheduleEntry[] = workshops.map((w) => ({
+    periodKey: w.period.sheetName,
+    periodDisplay: slotDisplayMap.get(w.period.sheetName) ?? w.period.displayName,
+    workshopName: w.name,
+    leader: w.leader,
+    location: w.location || '(No Location)',
+    startDay: w.duration.startDay,
+    endDay: w.duration.endDay,
+  }));
+
+  return buildIndividualSchedules(workshops, timeslots).map((s) => {
+    const chosen = new Set(s.entries.map((e) => classId(e.periodKey, e.workshopName, e.startDay, e.endDay)));
+    return {
+      fullName: s.fullName,
+      email: s.email,
+      age: s.age,
+      entries: catalog.map((e) => ({
+        ...e,
+        selected: chosen.has(classId(e.periodKey, e.workshopName, e.startDay, e.endDay)),
+      })),
+    };
   });
 }
 

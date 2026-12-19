@@ -24,8 +24,12 @@ import {
   downloadIndividualSchedules,
   buildRostersDoc,
   buildIndividualSchedulesDoc,
+  buildFullIndividualSchedulesDoc,
+  downloadFullIndividualSchedules,
+  buildInterleavedSchedulesDoc,
+  downloadInterleavedSchedules,
 } from '~/components/schedule/printRenderer';
-import type { RosterEntry, IndividualSchedule } from '~/components/schedule/scheduleBuilder';
+import type { RosterEntry, IndividualSchedule, FullIndividualSchedule } from '~/components/schedule/scheduleBuilder';
 import type { TimeSlot } from '~/components/schedule/models';
 
 const timeslots: TimeSlot[] = [
@@ -618,5 +622,90 @@ describe('individual schedules document', () => {
     expect(title.fontSize as number).toBeGreaterThanOrEqual(15);
     const short = (await buildIndividualSchedulesDoc([schedule([], 'Al')], timeslots, 'WA')) as Doc;
     expect(findAll(short, (n) => n.text === 'Al')[0].fontSize).toBe(24);
+  });
+});
+
+describe('all-classes individual schedules', () => {
+  const e = (name: string, periodKey: string, selected: boolean, extra = {}) => ({
+    periodKey,
+    periodDisplay: periodKey,
+    workshopName: name,
+    leader: 'Lee',
+    location: 'Chapel A',
+    startDay: 1,
+    endDay: 4,
+    selected,
+    ...extra,
+  });
+  const full: FullIndividualSchedule = {
+    fullName: 'Alice Johnson',
+    email: '',
+    age: '',
+    entries: [
+      e('Pottery', 'MorningFirstPeriod', true),
+      e('Woodworking', 'MorningFirstPeriod', false),
+      e('Archery', 'AfternoonPeriod', false, { endDay: 2 }),
+    ],
+  };
+
+  it('lists every class, marks the selected ones, and never draws a map', async () => {
+    mockCompositeMap.mockClear();
+    const doc = (await buildFullIndividualSchedulesDoc([full], timeslots, 'WA')) as {
+      content: Array<{ stack: Array<{ table?: { body: Array<Array<Record<string, unknown>>> } }> }>;
+    };
+    const table = doc.content[0].stack.find((n) => n.table)!.table!;
+    const rows = table.body.slice(1);
+    const classRows = rows.filter((r) => Array.isArray(r[2]?.text));
+    expect(classRows).toHaveLength(3);
+    const marked = classRows.filter((r) => (r[0].canvas as Array<{ color?: string }>)[0].color === '#000000');
+    expect(marked).toHaveLength(1);
+    expect((marked[0][2].text as Array<{ text: string }>)[0].text).toBe('Pottery');
+    expect(mockCompositeMap).not.toHaveBeenCalled();
+  });
+
+  it('labels part-event classes with their days and keeps break rows', async () => {
+    const doc = JSON.stringify(await buildFullIndividualSchedulesDoc([full], timeslots, 'WA'));
+    expect(doc).toContain('Days 1–2');
+    expect(doc).toContain('Lunch');
+  });
+
+  it('downloads under its own file name', async () => {
+    mockCreatePdf.mockReturnValue({ download: mockDownload });
+    await downloadFullIndividualSchedules([full], timeslots, 'WA');
+    expect(mockDownload).toHaveBeenCalledWith('WA_IndividualSchedules_AllClasses.pdf');
+  });
+});
+
+describe('interleaved individual schedules', () => {
+  const entry = {
+    periodKey: 'MorningFirstPeriod',
+    periodDisplay: 'M',
+    workshopName: 'Pottery',
+    leader: '',
+    location: 'Chapel A',
+    startDay: 1,
+    endDay: 4,
+  };
+  const person = (fullName: string) => ({ fullName, email: '', age: '', entries: [entry] });
+  const fullPerson = (fullName: string) => ({ ...person(fullName), entries: [{ ...entry, selected: true }] });
+
+  it('alternates standard and all-classes pages per attendee, each on its own page', async () => {
+    const doc = (await buildInterleavedSchedulesDoc(
+      [person('Alice A'), person('Bob B')],
+      [fullPerson('Alice A'), fullPerson('Bob B')],
+      timeslots,
+      'WA'
+    )) as { content: Array<{ stack: Array<{ text?: string; table?: { widths: unknown[] } }>; pageBreak?: string }> };
+    expect(doc.content).toHaveLength(4);
+    expect(doc.content.map((c) => c.pageBreak)).toEqual([undefined, 'before', 'before', 'before']);
+    const widthsOf = (i: number) => doc.content[i].stack.find((n) => n.table)!.table!.widths.length;
+    expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 4, 3, 4]);
+    expect(doc.content[2].stack[1].text).toBe('Bob B');
+  });
+
+  it('downloads under its own file name', async () => {
+    mockCreatePdf.mockReturnValue({ download: mockDownload });
+    await downloadInterleavedSchedules([person('A A')], [fullPerson('A A')], timeslots, 'WA');
+    expect(mockDownload).toHaveBeenCalledWith('WA_IndividualSchedules_DoubleSided.pdf');
   });
 });

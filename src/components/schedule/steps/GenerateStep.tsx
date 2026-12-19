@@ -1,7 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Workshop, TimeSlot } from '../models';
-import { buildRosters, buildIndividualSchedules } from '../scheduleBuilder';
-import { downloadRosters, downloadIndividualSchedules } from '../printRenderer';
+import { buildRosters, buildIndividualSchedules, buildFullIndividualSchedules } from '../scheduleBuilder';
+import {
+  downloadRosters,
+  downloadIndividualSchedules,
+  downloadFullIndividualSchedules,
+  downloadInterleavedSchedules,
+} from '../printRenderer';
 import { buildScheduleFrontmatter } from '../frontmatterExport';
 import { classKey } from '~/utils/eventSchedule';
 
@@ -53,6 +58,8 @@ export default function GenerateStep({
   onReset,
 }: Props) {
   const [generatingIndividual, setGeneratingIndividual] = useState(false);
+  const [generatingFull, setGeneratingFull] = useState(false);
+  const [generatingInterleaved, setGeneratingInterleaved] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const { yaml, roomRows } = useMemo(() => buildScheduleFrontmatter(workshops, timeslots), [workshops, timeslots]);
@@ -80,6 +87,29 @@ export default function GenerateStep({
     }
   }
 
+  async function handleFullSchedules() {
+    setGeneratingFull(true);
+    try {
+      await downloadFullIndividualSchedules(buildFullIndividualSchedules(workshops, timeslots), timeslots, eventLabel);
+    } finally {
+      setGeneratingFull(false);
+    }
+  }
+
+  async function handleInterleaved() {
+    setGeneratingInterleaved(true);
+    try {
+      await downloadInterleavedSchedules(
+        buildIndividualSchedules(workshops, timeslots),
+        buildFullIndividualSchedules(workshops, timeslots),
+        timeslots,
+        eventLabel
+      );
+    } finally {
+      setGeneratingInterleaved(false);
+    }
+  }
+
   const totalAttendees = new Set(
     workshops.flatMap((w) => w.selections.filter((s) => s.choiceNumber === 1).map((s) => s.classSelectionId))
   ).size;
@@ -101,7 +131,7 @@ export default function GenerateStep({
       <section className="mb-10">
         <h2 className="font-heading mb-1 text-2xl font-bold text-default">Print</h2>
         <p className="mb-4 text-sm text-muted">
-          Both PDFs are laid out for a black-and-white printer on US Letter paper.
+          These PDFs are laid out for a black-and-white printer on US Letter paper.
           {!hasRegistrations && (
             <>
               {' '}
@@ -137,6 +167,30 @@ export default function GenerateStep({
             onClick={handleIndividualSchedules}
             disabled={!hasRegistrations}
             loading={generatingIndividual}
+          />
+          <PrintCard
+            title="Individual schedules, all classes"
+            description="One page per attendee listing every class in every period, with their own marked. No facility map."
+            detail={hasRegistrations ? `${totalAttendees} pages` : 'Needs registrations'}
+            icon={<PersonScheduleIcon />}
+            onClick={handleFullSchedules}
+            disabled={!hasRegistrations}
+            loading={generatingFull}
+          />
+          <PrintCard
+            title="Individual schedules, double-sided"
+            description="Both versions on one sheet of paper: the map schedule on the front, the all-classes schedule on the back. Print two-sided, flipping on the long edge."
+            detail={
+              generatingInterleaved
+                ? 'Building maps…'
+                : hasRegistrations
+                  ? `${totalAttendees} sheets`
+                  : 'Needs registrations'
+            }
+            icon={<PersonScheduleIcon />}
+            onClick={handleInterleaved}
+            disabled={!hasRegistrations}
+            loading={generatingInterleaved}
           />
         </div>
       </section>
