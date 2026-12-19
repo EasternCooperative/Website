@@ -651,6 +651,18 @@ describe('all-classes individual schedules', () => {
   };
 
   type Pt = { x: number; y: number };
+  /** How many pairs of non-adjacent segments of the polyline cross each other. */
+  const crossings = (pts: Pt[]) => {
+    const side = (a: Pt, b: Pt, c: Pt) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    let count = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let j = i + 2; j < pts.length - 1; j++) {
+        const [a, b, c, d] = [pts[i], pts[i + 1], pts[j], pts[j + 1]];
+        if (side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b)) count++;
+      }
+    }
+    return count;
+  };
   type Cell = Record<string, unknown>;
   type Built = {
     pageOrientation: string;
@@ -712,10 +724,11 @@ describe('all-classes individual schedules', () => {
     const [first, second] = await loops();
     expect(first.closePath).toBe(false);
     expect(first.lineCap).toBe('round');
-    // Open: the pen overshoots, so the end does not sit exactly on the start.
+    // Open, with the tail crossing the beginning of the stroke rather than stopping short of it.
     const start = first.points[0];
     const end = first.points[first.points.length - 1];
     expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(0.5);
+    for (const loop of [first, second]) expect(crossings(loop.points)).toBeGreaterThanOrEqual(1);
     // Held inside the cell, so a stray stroke never crosses into the next one.
     const xs = first.points.map((p) => p.x);
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);

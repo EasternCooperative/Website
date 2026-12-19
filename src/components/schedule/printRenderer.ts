@@ -522,8 +522,8 @@ function seededRandom(seed: number): () => number {
 
 /**
  * A pen-drawn loop around a `width` by `height` box, as points for a pdfmake polyline.
- * It is one stroke: it starts a little inside, spirals out, and overshoots its own
- * start the way a quick circle does, with a slight tilt and wobble. The same seed
+ * It is one stroke that overshoots its own start and crosses it, the way a quick
+ * circle ends in a Y or X, with a slight tilt and wobble. The same seed
  * always gives the same loop. The squarish exponent keeps the corners of a wide
  * block of text inside the line, and the loop is held inside the box so a stray
  * stroke never crosses into the next cell.
@@ -536,18 +536,24 @@ function handDrawnLoop(width: number, height: number, seed: number): Array<{ x: 
   const radiusX = width / 2 - 2.5;
   const radiusY = height / 2 - 3;
   const exponent = 4.6;
-  const start = random() * Math.PI * 2;
-  const overshoot = 0.5 + random() * 0.35;
+  // Begins on the right-hand side, where the loop has the most room beside the text for the crossing.
+  const start = (random() - 0.5) * 0.8;
+  const overshoot = 0.9 + random() * 0.4;
   const tilt = (random() - 0.5) * 0.06;
   const phase = random() * Math.PI * 2;
-  const steps = 64;
+  // How far the tail cuts back in by its end: a few points, never as far as the text.
+  const tailDepth = Math.min(0.16, 7 / radiusX);
+  const steps = 72;
   const points: Array<{ x: number; y: number }> = [];
 
   for (let i = 0; i <= steps; i++) {
     const u = i / steps;
     const angle = start + u * (Math.PI * 2 + overshoot);
-    // Starts at 93% of the box and grows to 100%, so the end of the stroke lies just outside its beginning.
-    const reach = (0.93 + 0.07 * u) * (1 + 0.012 * Math.sin(3 * angle + phase));
+    // The loop eases out from 96% to 100% of the box. The overshoot then turns back in,
+    // so the tail starts outside the beginning of the stroke and ends inside it: the two cross.
+    const turns = (angle - start) / (Math.PI * 2);
+    const base = turns <= 1 ? 0.96 + 0.04 * turns : 1 - tailDepth * (((turns - 1) * Math.PI * 2) / overshoot) ** 1.6;
+    const reach = base * (1 + 0.012 * Math.sin(3 * angle + phase));
     const c = Math.cos(angle);
     const sn = Math.sin(angle);
     const x = Math.sign(c) * Math.abs(c) ** (2 / exponent) * radiusX * reach;
