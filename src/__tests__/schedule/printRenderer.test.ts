@@ -24,8 +24,13 @@ import {
   downloadIndividualSchedules,
   buildRostersDoc,
   buildIndividualSchedulesDoc,
+  buildFullIndividualSchedulesDoc,
+  downloadFullIndividualSchedules,
+  buildInterleavedSchedulesDoc,
+  downloadInterleavedSchedules,
+  handDrawnLoop,
 } from '~/components/schedule/printRenderer';
-import type { RosterEntry, IndividualSchedule } from '~/components/schedule/scheduleBuilder';
+import type { RosterEntry, IndividualSchedule, FullIndividualSchedule } from '~/components/schedule/scheduleBuilder';
 import type { TimeSlot } from '~/components/schedule/models';
 
 const timeslots: TimeSlot[] = [
@@ -618,5 +623,319 @@ describe('individual schedules document', () => {
     expect(title.fontSize as number).toBeGreaterThanOrEqual(15);
     const short = (await buildIndividualSchedulesDoc([schedule([], 'Al')], timeslots, 'WA')) as Doc;
     expect(findAll(short, (n) => n.text === 'Al')[0].fontSize).toBe(24);
+  });
+});
+
+describe('all-classes individual schedules', () => {
+  const e = (name: string, periodKey: string, location: string, selected: boolean, extra = {}) => ({
+    periodKey,
+    periodDisplay: periodKey,
+    workshopName: name,
+    leader: 'Lee',
+    location,
+    startDay: 1,
+    endDay: 4,
+    selected,
+    ...extra,
+  });
+  const full: FullIndividualSchedule = {
+    fullName: 'Alice Johnson',
+    email: '',
+    age: '',
+    entries: [
+      e('Pottery', 'MorningFirstPeriod', 'Chapel A', true),
+      e('Woodworking', 'MorningFirstPeriod', 'Shop', false),
+      e('Archery', 'AfternoonPeriod', 'Field', false, { endDay: 2 }),
+      e('Archery', 'AfternoonPeriod', 'Field', true, { startDay: 3 }),
+      e('No Room Yet', 'AfternoonPeriod', '(No Location)', false),
+    ],
+  };
+
+  type Pt = { x: number; y: number };
+  /** How many pairs of non-adjacent segments of the polyline cross each other. */
+  const crossings = (pts: Pt[]) => {
+    const side = (a: Pt, b: Pt, c: Pt) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    let count = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let j = i + 2; j < pts.length - 1; j++) {
+        const [a, b, c, d] = [pts[i], pts[i + 1], pts[j], pts[j + 1]];
+        if (side(a, b, c) !== side(a, b, d) && side(c, d, a) !== side(c, d, b)) count++;
+      }
+    }
+    return count;
+  };
+  type Cell = Record<string, unknown>;
+  type Built = {
+    pageOrientation: string;
+    content: Array<{
+      stack: Array<{
+        table?: { body: Cell[][]; widths: number[] };
+        layout?: Record<string, (...a: unknown[]) => unknown>;
+      }>;
+    }>;
+  };
+  const build = async (f: FullIndividualSchedule = full) =>
+    (await buildFullIndividualSchedulesDoc([f], timeslots, 'WA')) as unknown as Built;
+  const tableOf = (doc: Built) =>
+    findAll(doc.content[0], (n) => !!n.table && !!n.layout)[0] as unknown as Required<Built['content'][0]['stack'][0]>;
+  const circles = (node: unknown) =>
+    findAll(node as never, (n) => Array.isArray(n.canvas) && n.canvas[0]?.type === 'polyline') as unknown[];
+
+  it("lays classes out like the master schedule, with rooms across and a circle on each of the attendee's", async () => {
+    mockCompositeMap.mockClear();
+    const { table } = tableOf(await build());
+    const text = JSON.stringify(table.body);
+    for (const room of ['Chapel A', 'Shop', 'Field']) expect(text).toContain(room.toUpperCase());
+    for (const name of ['Pottery', 'Woodworking', 'Archery']) expect(text).toContain(name);
+    // A class with no room has no column, as on the master schedule.
+    expect(text).not.toContain('No Room Yet');
+    // Pottery, and the second half of Archery.
+    expect(circles(table.body)).toHaveLength(2);
+    expect(mockCompositeMap).not.toHaveBeenCalled();
+  });
+
+  it('adds a Days column and half rows for part-event classes, and keeps break rows', async () => {
+    const { table } = tableOf(await build());
+    const text = JSON.stringify(table.body);
+    expect(text).toContain('Days\\n1–2');
+    expect(text).toContain('Days\\n3–4');
+    expect(text).toContain('Lunch');
+    expect(table.widths).toHaveLength(2 + 3);
+  });
+
+  it('drops the Days column when every class runs the whole event', async () => {
+    const whole = { ...full, entries: full.entries.filter((x) => x.endDay === 4 && x.startDay === 1) };
+    const { table } = tableOf(await build(whole));
+    expect(JSON.stringify(table.body)).not.toContain('Days\\n');
+    expect(table.widths).toHaveLength(1 + 2);
+  });
+
+  it('stays portrait for a few rooms and goes landscape for many, as the master schedule does', async () => {
+    expect((await build()).pageOrientation).toBe('portrait');
+    const rooms = ['A', 'B', 'C', 'D', 'E'];
+    const wide = { ...full, entries: rooms.map((r) => e(`Class ${r}`, 'MorningFirstPeriod', `Room ${r}`, false)) };
+    expect((await build(wide)).pageOrientation).toBe('landscape');
+  });
+
+  it('draws each circle as one open, hand-drawn stroke that stays inside its cell and repeats exactly', async () => {
+    const loops = async () =>
+      circles(tableOf(await build()).table.body).map(
+        (c) => (c as { canvas: Array<{ points: Pt[]; closePath: boolean; lineCap: string }> }).canvas[0]
+      );
+    const [first, second] = await loops();
+    expect(first.closePath).toBe(false);
+    expect(first.lineCap).toBe('round');
+    // Open, with the tail crossing the beginning of the stroke rather than stopping short of it.
+    const start = first.points[0];
+    const end = first.points[first.points.length - 1];
+    expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeGreaterThan(0.5);
+    for (const loop of [first, second]) expect(crossings(loop.points)).toBeGreaterThanOrEqual(1);
+    // Held inside the cell, so a stray stroke never crosses into the next one.
+    const xs = first.points.map((p) => p.x);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    // Every print is the same, but two different classes are not drawn identically.
+    expect((await loops())[0].points).toEqual(first.points);
+    expect(second.points).not.toEqual(first.points);
+  });
+
+  it('crosses itself for every seed and cell size, begins on either side, and never repeats a shape', async () => {
+    const side = (pts: Pt[], width: number) => (pts[0].x < width / 2 ? 'left' : 'right');
+    for (const [width, height] of [
+      [60, 40],
+      [84, 34],
+      [140, 30],
+      [140, 60],
+    ]) {
+      const starts = new Set<string>();
+      const shapes = new Set<string>();
+      let inward = 0;
+      for (let seed = 0; seed < 300; seed++) {
+        const pts = handDrawnLoop(width, height, seed * 7919 + 13);
+        expect(crossings(pts), `seed ${seed} at ${width}x${height}`).toBeGreaterThanOrEqual(1);
+        for (const p of pts) {
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x).toBeLessThanOrEqual(width);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y).toBeLessThanOrEqual(height);
+        }
+        starts.add(side(pts, width));
+        shapes.add(pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '));
+        // The tail either ends inside where the stroke began, or outside it.
+        const end = pts[pts.length - 1];
+        const from = (p: Pt) => Math.hypot((p.x - width / 2) / width, (p.y - height / 2) / height);
+        if (from(end) < from(pts[0])) inward++;
+      }
+      expect([...starts].sort()).toEqual(['left', 'right']);
+      expect(shapes.size).toBe(300);
+      expect(inward).toBeGreaterThan(40);
+      expect(inward).toBeLessThan(260);
+    }
+  });
+
+  it('sizes each circle to the lines its class name wraps onto', async () => {
+    const heightOf = async (name: string) => {
+      const others = ['B', 'C', 'D', 'E'].map((r) => e('Other', 'MorningFirstPeriod', `Room ${r}`, false));
+      const f = { ...full, entries: [{ ...e(name, 'MorningFirstPeriod', 'Chapel A', true), leader: '' }, ...others] };
+      const [circle] = circles(tableOf(await build(f)).table.body) as Array<{ canvas: Array<{ points: Pt[] }> }>;
+      const ys = circle.canvas[0].points.map((p) => p.y);
+      return Math.max(...ys) - Math.min(...ys);
+    };
+    const one = await heightOf('Pottery');
+    const wrapped = await heightOf('Pottery and Ceramics for Everyone Here');
+    const longWord = await heightOf('Supercalifragilisticexpialidocious');
+    expect(wrapped).toBeGreaterThan(one);
+    expect(longWord).toBeGreaterThan(one);
+  });
+
+  it('shrinks the type until a crowded grid fits under the name, and keeps it roomy when there is space', async () => {
+    const crowded = (periods: number, rooms: number) => ({
+      ...full,
+      entries: Array.from({ length: periods * rooms }, (_, i) => ({
+        ...e(i === 0 ? 'Class 0' : `Class ${i}`, `P${Math.floor(i / rooms)}`, `Room ${i % rooms}`, false),
+        leader: 'Several Different Leaders, Another Leader, And One More Person',
+      })),
+    });
+    const slots = Array.from({ length: 12 }, (_, i) => ({
+      periodKey: `P${i}`,
+      displayName: `Period ${i}`,
+      startTime: `${8 + i}:00`,
+      endTime: `${8 + i}:50`,
+    }));
+    const sparse = (await buildFullIndividualSchedulesDoc(
+      [crowded(2, 6)],
+      slots.slice(0, 2),
+      'WA'
+    )) as unknown as Built;
+    const dense = (await buildFullIndividualSchedulesDoc([crowded(12, 6)], slots, 'WA')) as unknown as Built;
+    const first = (d: Built) =>
+      findAll(d.content[0], (n) => n.text === 'Class 0' && typeof n.fontSize === 'number')[0].fontSize as number;
+    expect(first(sparse)).toBe(10);
+    expect(first(dense)).toBeLessThan(10);
+  });
+
+  it('settles on the smallest size when nothing would fit', async () => {
+    const slots = Array.from({ length: 60 }, (_, i) => ({
+      periodKey: `P${i}`,
+      displayName: `Period ${i}`,
+      startTime: '08:00',
+      endTime: '08:50',
+    }));
+    const entries = slots.map((t, i) => ({ ...e(`Class ${i}`, t.periodKey, 'Room A', false), leader: 'Lee' }));
+    const doc = (await buildFullIndividualSchedulesDoc([{ ...full, entries }], slots, 'WA')) as unknown as Built;
+    const size = findAll(doc.content[0], (n) => n.text === 'Class 0' && typeof n.fontSize === 'number')[0].fontSize;
+    expect(size as number).toBeCloseTo(5.5, 5);
+  });
+
+  it('backs a landscape table out into the side margins, and not a portrait one', async () => {
+    const wideEntries = ['A', 'B', 'C', 'D', 'E'].map((r) => e(`Class ${r}`, 'MorningFirstPeriod', `Room ${r}`, false));
+    const margins = async (f: FullIndividualSchedule) => {
+      const doc = await build(f);
+      return (doc.content[0].stack[0] as unknown as { margin: number[] }).margin;
+    };
+    expect(await margins({ ...full, entries: wideEntries })).toEqual([-24, 0, -24, 0]);
+    expect(await margins(full)).toEqual([-0, 0, -0, 0]);
+  });
+
+  it('prints nothing for an empty list of attendees', async () => {
+    const doc = (await buildFullIndividualSchedulesDoc([], timeslots, 'WA')) as { content: unknown[] };
+    expect(doc.content).toEqual([]);
+  });
+
+  it('draws heavy rules around the table and above each period or break, light ones between', async () => {
+    const { table, layout } = tableOf(await build());
+    const node = { table: { body: table.body, widths: table.widths } };
+    const last = table.body.length;
+    const lunch = table.body.findIndex((r) => JSON.stringify(r).includes('Lunch'));
+    expect([layout.hLineWidth(0, node), layout.hLineWidth(last, node), layout.hLineWidth(lunch, node)]).toEqual([
+      1, 1, 1,
+    ]);
+    // Under the header row's class period starts a band; the middle of a split period does not.
+    const split = table.body.findIndex((r) => JSON.stringify(r).includes('Days\\n3–4'));
+    expect(layout.hLineWidth(split, node)).toBe(0.5);
+    expect(layout.hLineColor(split, node)).toBe('#8c8c8c');
+    expect(layout.hLineColor(0, node)).toBe('#000000');
+    const edge = table.widths.length;
+    expect([layout.vLineWidth(0, node), layout.vLineWidth(1, node), layout.vLineWidth(edge, node)]).toEqual([
+      1, 0.5, 1,
+    ]);
+    expect([layout.vLineColor(0, node), layout.vLineColor(1, node)]).toEqual(['#000000', '#bdbdbd']);
+    expect(layout.paddingTop(1)).toBe(layout.paddingBottom(1));
+    expect([layout.paddingLeft(), layout.paddingRight()]).toEqual([3, 3]);
+  });
+
+  it('downloads under its own file name', async () => {
+    mockCreatePdf.mockReturnValue({ download: mockDownload });
+    await downloadFullIndividualSchedules([full], timeslots, 'WA');
+    expect(mockDownload).toHaveBeenCalledWith('WA_IndividualSchedules_AllClasses.pdf');
+  });
+});
+
+describe('interleaved individual schedules', () => {
+  const entry = {
+    periodKey: 'MorningFirstPeriod',
+    periodDisplay: 'M',
+    workshopName: 'Pottery',
+    leader: '',
+    location: 'Chapel A',
+    startDay: 1,
+    endDay: 4,
+  };
+  const person = (fullName: string) => ({ fullName, email: '', age: '', entries: [entry] });
+  const fullPerson = (fullName: string) => ({ ...person(fullName), entries: [{ ...entry, selected: true }] });
+
+  it('alternates standard and all-classes pages per attendee, each on its own page', async () => {
+    const doc = (await buildInterleavedSchedulesDoc(
+      [person('Alice A'), person('Bob B')],
+      [fullPerson('Alice A'), fullPerson('Bob B')],
+      timeslots,
+      'WA'
+    )) as {
+      content: Array<{
+        stack: Array<{ text?: string; table?: { widths: unknown[] } }>;
+        pageBreak?: string;
+        pageOrientation?: string;
+      }>;
+    };
+    expect(doc.content).toHaveLength(4);
+    expect(doc.content.map((c) => c.pageBreak)).toEqual([undefined, 'before', 'before', 'before']);
+    const widthsOf = (i: number) =>
+      (findAll(doc.content[i], (n) => !!n.table)[0] as unknown as { table: { widths: unknown[] } }).table.widths.length;
+    // The standard sheet has three columns; the grid has a time column plus one room.
+    expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 2, 3, 2]);
+    expect(doc.content[2].stack[1].text).toBe('Bob B');
+    expect(doc.content.map((c) => c.pageOrientation)).toEqual([undefined, 'portrait', 'portrait', 'portrait']);
+  });
+
+  it('turns only the all-classes side sideways when there are many rooms', async () => {
+    const rooms = ['A', 'B', 'C', 'D', 'E'];
+    const wide = {
+      ...fullPerson('Alice A'),
+      entries: rooms.map((r) => ({ ...entry, workshopName: `Class ${r}`, location: `Room ${r}`, selected: true })),
+    };
+    const doc = (await buildInterleavedSchedulesDoc(
+      [person('Alice A'), person('Bob B')],
+      [wide, { ...wide, fullName: 'Bob B' }],
+      timeslots,
+      'WA'
+    )) as { content: Array<{ pageOrientation?: string }> };
+    expect(doc.content.map((c) => c.pageOrientation)).toEqual([undefined, 'landscape', 'portrait', 'landscape']);
+  });
+
+  it('prints the event name as the footer, with no page numbers', async () => {
+    const doc = (await buildInterleavedSchedulesDoc([person('A A')], [fullPerson('A A')], timeslots, 'WA')) as {
+      footer: (page: number, count: number) => { text: string };
+    };
+    expect(doc.footer(3, 200).text).toBe('WA');
+  });
+
+  it('prints nothing for no attendees', async () => {
+    const doc = (await buildInterleavedSchedulesDoc([], [], timeslots, 'WA')) as { content: unknown[] };
+    expect(doc.content).toEqual([]);
+  });
+
+  it('downloads under its own file name', async () => {
+    mockCreatePdf.mockReturnValue({ download: mockDownload });
+    await downloadInterleavedSchedules([person('A A')], [fullPerson('A A')], timeslots, 'WA');
+    expect(mockDownload).toHaveBeenCalledWith('WA_IndividualSchedules_DoubleSided.pdf');
   });
 });

@@ -3,6 +3,7 @@ import {
   buildMasterSchedule,
   buildRosters,
   buildIndividualSchedules,
+  buildFullIndividualSchedules,
   getUniquePeriods,
 } from '~/components/schedule/scheduleBuilder';
 import type { Workshop, WorkshopSelection, TimeSlot } from '~/components/schedule/models';
@@ -280,3 +281,44 @@ describe('buildIndividualSchedules', () => {
     expect(schedules[0].entries[0].periodDisplay).toBe('Morning First Period');
   });
 });
+
+describe('buildFullIndividualSchedules', () => {
+  const pottery = makeWorkshop('Pottery', 'J', 'Art Studio', 'MorningFirstPeriod', 'Morning First Period', 1, 4, [
+    makeSelection('1', 'Alice Johnson', 1, 'Pottery'),
+  ]);
+  const woodworking = makeWorkshop('Woodworking', 'K', 'Shop', 'MorningFirstPeriod', 'Morning First Period', 1, 4, [
+    makeSelection('2', 'Bob Smith', 1, 'Woodworking'),
+    makeSelection('1', 'Alice Johnson', 2, 'Woodworking'),
+  ]);
+  const firstHalf = makeWorkshop('Archery', 'L', 'Field', 'AfternoonPeriod', 'Afternoon Period', 1, 2, [
+    makeSelection('1', 'Alice Johnson', 1, 'Archery'),
+  ]);
+  const secondHalf = makeWorkshop('Archery', 'L', 'Field', 'AfternoonPeriod', 'Afternoon Period', 3, 4);
+
+  it('lists every class for every attendee and marks only their first choices', () => {
+    const schedules = buildFullIndividualSchedules([pottery, woodworking, firstHalf, secondHalf], []);
+    expect(schedules.map((s) => s.fullName)).toEqual(['Bob Smith', 'Alice Johnson'].sort(byLast));
+    for (const s of schedules) expect(s.entries).toHaveLength(4);
+    const alice = schedules.find((s) => s.fullName === 'Alice Johnson')!;
+    expect(alice.entries.filter((e) => e.selected).map((e) => `${e.workshopName} ${e.startDay}-${e.endDay}`)).toEqual([
+      'Pottery 1-4',
+      'Archery 1-2',
+    ]);
+  });
+
+  it('does not mark the other half of a split class', () => {
+    const [alice] = buildFullIndividualSchedules([firstHalf, secondHalf], []);
+    expect(alice.entries.find((e) => e.startDay === 3)!.selected).toBe(false);
+  });
+
+  it('attendees match the standard individual schedules one for one', () => {
+    const all = [pottery, woodworking, firstHalf, secondHalf];
+    expect(buildFullIndividualSchedules(all, []).map((s) => s.fullName)).toEqual(
+      buildIndividualSchedules(all, []).map((s) => s.fullName)
+    );
+  });
+});
+
+function byLast(a: string, b: string) {
+  return a.split(' ').pop()!.localeCompare(b.split(' ').pop()!);
+}

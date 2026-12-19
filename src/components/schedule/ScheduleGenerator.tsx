@@ -93,7 +93,9 @@ export default function ScheduleGenerator({ classesSource }: Props) {
       ? { rooms: initial.restoredRooms, timeslots: initial.restoredTimeslots }
       : null
   );
-  const [step, setStep] = useState<Step>(sourced ? 'edit' : 'upload');
+  // Registrations are never saved in the browser, so every visit starts there; classes from the
+  // event page make the step optional and `onSkip` jumps straight to the rooms.
+  const [step, setStep] = useState<Step>('upload');
   const [unmatched, setUnmatched] = useState<string[]>([]);
 
   const eventName = baseEventTitle(classesSource?.title ?? 'Winter Adventure');
