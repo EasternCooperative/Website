@@ -669,6 +669,25 @@ describe('all-classes individual schedules', () => {
     expect(doc).toContain('Lunch');
   });
 
+  it('pads class rows more than break rows and draws heavy outer rules', async () => {
+    const doc = (await buildFullIndividualSchedulesDoc([full], timeslots, 'WA')) as {
+      content: Array<{
+        stack: Array<{ table?: { body: unknown[][]; widths: unknown[] }; layout?: unknown }>;
+      }>;
+    };
+    const { table, layout } = doc.content[0].stack.find((n) => n.table)! as {
+      table: { body: unknown[][]; widths: unknown[] };
+      layout: Record<string, (...a: unknown[]) => unknown>;
+    };
+    const kindsAt = (i: number) => layout.paddingTop(i);
+    // Row 1 is a class row, the Lunch row is a break row.
+    const lunch = table.body.findIndex((r) => JSON.stringify(r).includes('Lunch'));
+    expect([kindsAt(1), kindsAt(lunch)]).toEqual([4, 3]);
+    expect(layout.paddingBottom(1)).toBe(4);
+    expect(layout.paddingTop(undefined)).toBe(4);
+    expect([layout.paddingLeft(), layout.paddingRight()]).toEqual([6, 6]);
+  });
+
   it('downloads under its own file name', async () => {
     mockCreatePdf.mockReturnValue({ download: mockDownload });
     await downloadFullIndividualSchedules([full], timeslots, 'WA');
@@ -701,6 +720,13 @@ describe('interleaved individual schedules', () => {
     const widthsOf = (i: number) => doc.content[i].stack.find((n) => n.table)!.table!.widths.length;
     expect([0, 1, 2, 3].map(widthsOf)).toEqual([3, 4, 3, 4]);
     expect(doc.content[2].stack[1].text).toBe('Bob B');
+  });
+
+  it('prints the event name as the footer, with no page numbers', async () => {
+    const doc = (await buildInterleavedSchedulesDoc([person('A A')], [fullPerson('A A')], timeslots, 'WA')) as {
+      footer: (page: number, count: number) => { text: string };
+    };
+    expect(doc.footer(3, 200).text).toBe('WA');
   });
 
   it('downloads under its own file name', async () => {

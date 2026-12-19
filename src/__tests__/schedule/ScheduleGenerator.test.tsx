@@ -6,11 +6,19 @@ import { blur, buttonWithText, click, cleanup, render, settle, textOf, type } fr
 import { buildWorkbook, makeClassSelectionSheet, makePeriodSheet } from './helpers';
 
 // pdfmake is heavy and pointless here; the PDF content has its own tests.
-const { downloadRosters, downloadIndividualSchedules } = vi.hoisted(() => ({
-  downloadRosters: vi.fn(),
-  downloadIndividualSchedules: vi.fn().mockResolvedValue(undefined),
+const { downloadRosters, downloadIndividualSchedules, downloadFullIndividualSchedules, downloadInterleavedSchedules } =
+  vi.hoisted(() => ({
+    downloadRosters: vi.fn(),
+    downloadIndividualSchedules: vi.fn().mockResolvedValue(undefined),
+    downloadFullIndividualSchedules: vi.fn().mockResolvedValue(undefined),
+    downloadInterleavedSchedules: vi.fn().mockResolvedValue(undefined),
+  }));
+vi.mock('~/components/schedule/printRenderer', () => ({
+  downloadRosters,
+  downloadIndividualSchedules,
+  downloadFullIndividualSchedules,
+  downloadInterleavedSchedules,
 }));
-vi.mock('~/components/schedule/printRenderer', () => ({ downloadRosters, downloadIndividualSchedules }));
 
 const MORNING = 'Morning class, first period';
 const classes = [
@@ -82,6 +90,8 @@ beforeEach(() => {
   localStorage.clear();
   downloadRosters.mockClear();
   downloadIndividualSchedules.mockClear();
+  downloadFullIndividualSchedules.mockClear();
+  downloadInterleavedSchedules.mockClear();
   Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
 
@@ -293,6 +303,25 @@ describe('ScheduleGenerator: classes from the event page', () => {
     await click(individual);
     await settle();
     expect(downloadIndividualSchedules).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.any(Array),
+      'Winter Adventure 2026'
+    );
+
+    await click(buttonWithText(container, /Individual schedules, all classes/));
+    await settle();
+    expect(downloadFullIndividualSchedules).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.any(Array),
+      'Winter Adventure 2026'
+    );
+
+    const doubleSided = buttonWithText(container, /Individual schedules, double-sided/)!;
+    expect(textOf(doubleSided)).toContain('2 sheets');
+    await click(doubleSided);
+    await settle();
+    expect(downloadInterleavedSchedules).toHaveBeenCalledWith(
+      expect.any(Array),
       expect.any(Array),
       expect.any(Array),
       'Winter Adventure 2026'
