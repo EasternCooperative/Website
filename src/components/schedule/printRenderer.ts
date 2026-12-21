@@ -848,7 +848,7 @@ function fullPage(s: FullIndividualSchedule, plan: FullGridPlan, eventLabel: str
                 canvas: [loopStroke(handDrawnLoop(26, 13, 7), 1.5)],
                 width: 30,
               },
-              { text: 'Circled classes are yours.', fontSize: 10, color: TEXT_SECONDARY },
+              { text: 'Circled classes are the ones you chose.', fontSize: 10, color: TEXT_SECONDARY },
             ],
             margin: [0, 8, 0, 0],
           },
