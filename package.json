@@ -45,7 +45,7 @@
     "@types/matter-js": "^0.20.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
-    "@videojs/react": "^10.7.0",
+    "@videojs/react": "^10.10.0",
     "@vnedyalk0v/react19-simple-maps": "^2.0.12",
     "astro": "^7.5.2",
     "astro-icon": "^1.1.5",
