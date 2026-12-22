@@ -346,9 +346,14 @@ export interface AttachResult {
 /**
  * Overlay a Cognito registration export onto a workshop list that already came
  * from the event's frontmatter classes. Matches by workshop name (case-insensitive)
- * and never creates workshops — names with no match are returned in `unmatched`.
+ * and never creates workshops — names with no match are returned in `unmatched`,
+ * except `cancelledClasses`, whose sign-ups are dropped silently.
  */
-export function attachRegistrations(file: ArrayBuffer, existingWorkshops: Workshop[]): AttachResult {
+export function attachRegistrations(
+  file: ArrayBuffer,
+  existingWorkshops: Workshop[],
+  cancelledClasses: string[] = []
+): AttachResult {
   let workbook: XLSX.WorkBook;
   try {
     workbook = XLSX.read(file, { type: 'array' });
@@ -368,6 +373,7 @@ export function attachRegistrations(file: ArrayBuffer, existingWorkshops: Worksh
   }
 
   const unmatched = new Set<string>();
+  const cancelled = new Set(cancelledClasses.map((name) => name.trim().toLowerCase()));
 
   for (const periodConfig of schema.periodSheets) {
     const sheet = workbook.Sheets[periodConfig.sheetName];
@@ -421,7 +427,7 @@ export function attachRegistrations(file: ArrayBuffer, existingWorkshops: Worksh
         if (!cellValue.trim()) continue;
 
         const { name: workshopName } = parseWorkshopCell(cellValue);
-        if (!workshopName) continue;
+        if (!workshopName || cancelled.has(workshopName.trim().toLowerCase())) continue;
 
         const duration = { startDay: wc.startDay, endDay: wc.endDay };
         const target =

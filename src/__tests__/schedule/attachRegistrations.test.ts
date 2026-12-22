@@ -50,6 +50,21 @@ describe('attachRegistrations', () => {
     expect(unmatched).toEqual([]);
   });
 
+  it('drops sign-ups for cancelled classes without reporting them', () => {
+    const buffer = buildWorkbook({
+      ClassSelection: makeClassSelectionSheet([attendeeRow('SEL001', 'Alice', 'Johnson')]),
+      MorningFirstPeriod: makePeriodSheet([
+        row('SEL001', 'Alice', 'Johnson', 'Pottery (Jane Doe)'),
+        row('SEL001', 'Alice', 'Johnson', 'woodworking (John Smith)'),
+        row('SEL001', 'Alice', 'Johnson', 'Underwater Basket Weaving (Nobody)'),
+      ]),
+    });
+
+    const { workshops, unmatched } = attachRegistrations(buffer, [ws('Pottery')], ['Woodworking']);
+    expect(workshops[0].selections.map((s) => s.workshopName)).toEqual(['Pottery']);
+    expect(unmatched).toEqual(['Underwater Basket Weaving']);
+  });
+
   it('reports registration entries that match no class name', () => {
     const existing = [ws('Woodworking')];
     const buffer = buildWorkbook({

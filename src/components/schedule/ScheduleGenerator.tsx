@@ -28,6 +28,7 @@ export interface ClassesSource {
   year: number;
   classes: { name: string; leader: string; period: string; days: string }[];
   timeslots: FrontmatterTimeslot[] | null;
+  cancelledClasses?: string[];
   /** classKey -> published room (class field, else the schedule.rooms entry) */
   rooms: Record<string, string>;
   /** classKey -> room set on the class itself, which overrides schedule.rooms */
@@ -294,6 +295,7 @@ export default function ScheduleGenerator({ classesSource }: Props) {
         {step === 'upload' && (
           <UploadStep
             attachTo={sourced ? workshops : undefined}
+            cancelledClasses={classesSource?.cancelledClasses}
             onParsed={handleParsed}
             onAttached={handleAttached}
             onSkip={sourced ? () => setStep('edit') : undefined}

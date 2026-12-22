@@ -205,6 +205,10 @@ classesIntro: |
 
   **Free time activities.** Every afternoon from 1:30 to 3:45 there are no classes, so you can join in or do your own thing. Some years that means a sledding run, a hike, a trip to the Corning Museum of Glass, or sometimes even axe throwing. There's always someone working on a jigsaw puzzle by the fireplace, and always someone up for a board game. Anyone can add an activity to the free-time schedule, so bring an idea to share and write it in. And if you'd rather take a nap, that counts too.
 
+# Dropped after sign-ups opened. The schedule tool ignores registrations for these.
+cancelledClasses:
+  - 'Facilitating Groups and Meetings'
+
 classes:
   # ── Morning class, first period ──
   - name: 'Movement Playground'
@@ -241,20 +245,6 @@ classes:
       Join Toby and Crow to make art and swap stories! Storytelling has always helped us make sense of the world and understand each other. In this class we will explore the art of spoken word while making art out of paper. We will talk about the fundamentals of storytelling and how stories are crafted. Join us if you want to catch up with friends and paste cut-out pictures from magazines together into fun art! It's going to be a blast!
 
       Ages 12+.
-    callout: 'Class size is limited. Please register in advance. We will keep a wait list once we have reached capacity.'
-  - name: 'Facilitating Groups and Meetings'
-    leaderId: kim-neubauer
-    period: 'Morning class, first period'
-    days: 'All 4 days'
-    room: 'Chapel A'
-    restriction: 'Ages 15+'
-    limitedCapacity: true
-    description: |
-      What does "facilitating" mean to you? How can you engage group participants to contribute to the extent they themselves might choose? What mindset or actions will help you achieve a meeting's purpose?
-
-      This course will raise self awareness while offering insights and skills for you to become (more) effective when leading group discussions among friends, at ECRS, or at work.
-
-      Ages 15+.
     callout: 'Class size is limited. Please register in advance. We will keep a wait list once we have reached capacity.'
   - name: "Children's Program"
     leaders:

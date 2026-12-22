@@ -994,6 +994,11 @@ collections:
         widget: 'markdown'
         required: false
         hint: 'Shown under the Schedule heading, above the class list.'
+      - label: 'Cancelled Classes'
+        name: 'cancelledClasses'
+        widget: 'list'
+        required: false
+        hint: 'Names of dropped classes, as the registration form spells them. Remove the class below too; the schedule tool then ignores its sign-ups.'
       - label: 'Classes'
         name: 'classes'
         widget: 'list'
