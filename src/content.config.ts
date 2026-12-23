@@ -242,6 +242,8 @@ const eventCollection = defineCollection({
     // Markdown shown under the Schedule heading, above the class list.
     classesNote: z.string().optional(),
     classesIntro: z.string().optional(),
+    // Names of dropped classes whose sign-ups the schedule tool should ignore.
+    cancelledClasses: z.array(z.string()).optional(),
     classes: z
       .array(
         z.object({

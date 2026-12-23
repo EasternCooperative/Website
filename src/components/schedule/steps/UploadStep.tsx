@@ -5,13 +5,15 @@ import { parseExcel, attachRegistrations, ExcelParseError, type AttachResult } f
 interface Props {
   /** When present, the upload overlays registrations onto these workshops instead of creating them. */
   attachTo?: Workshop[];
+  /** Class names whose sign-ups are ignored when overlaying onto `attachTo`. */
+  cancelledClasses?: string[];
   onParsed: (workshops: Workshop[]) => void;
   onAttached: (result: AttachResult) => void;
   /** When present, an optional-step "continue without registrations" affordance is shown. */
   onSkip?: () => void;
 }
 
-export default function UploadStep({ attachTo, onParsed, onAttached, onSkip }: Props) {
+export default function UploadStep({ attachTo, cancelledClasses, onParsed, onAttached, onSkip }: Props) {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<{ message: string; details?: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -28,7 +30,7 @@ export default function UploadStep({ attachTo, onParsed, onAttached, onSkip }: P
       try {
         const buffer = await file.arrayBuffer();
         if (attachTo) {
-          onAttached(attachRegistrations(buffer, attachTo));
+          onAttached(attachRegistrations(buffer, attachTo, cancelledClasses));
         } else {
           onParsed(parseExcel(buffer));
         }
@@ -42,7 +44,7 @@ export default function UploadStep({ attachTo, onParsed, onAttached, onSkip }: P
         setLoading(false);
       }
     },
-    [attachTo, onParsed, onAttached]
+    [attachTo, cancelledClasses, onParsed, onAttached]
   );
 
   const handleDrop = useCallback(

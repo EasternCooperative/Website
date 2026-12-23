@@ -35,6 +35,7 @@ if (current?.data.classes?.length) {
       days: c.days ?? '',
     })),
     timeslots: current.data.schedule?.timeslots ?? null,
+    cancelledClasses: current.data.cancelledClasses,
     rooms: Object.fromEntries(
       current.data.classes.map((c) => [classKey(c), resolveClassRoom(c, current.data.schedule)])
     ),
