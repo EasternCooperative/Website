@@ -75,6 +75,17 @@ describe('buildMasterSchedule', () => {
     expect(locations).toEqual(['Alpha Room', 'Beta Room', 'Zebra Room']);
   });
 
+  it('keeps known rooms in venue order, ahead of any other room', () => {
+    const workshops = [
+      makeWorkshop('W1', 'L1', 'Elm Room'),
+      makeWorkshop('W2', 'L2', 'Art Studio'),
+      makeWorkshop('W3', 'L3', 'Chapel A'),
+      makeWorkshop('W4', 'L4', 'Dining Room'),
+    ];
+    const { locations } = buildMasterSchedule(workshops, []);
+    expect(locations).toEqual(['Dining Room', 'Chapel A', 'Elm Room', 'Art Studio']);
+  });
+
   it('passes through timeslots unchanged', () => {
     const workshops = [makeWorkshop('Pottery', 'J', 'Art Studio')];
     const timeslots = [makeSlot('MorningFirstPeriod', 'Morning First Period', '09:15', '10:45')];

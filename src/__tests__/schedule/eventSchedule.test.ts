@@ -252,7 +252,7 @@ describe('rooms published through schedule.rooms', () => {
 describe('buildEventMasterSchedule', () => {
   it('produces a grid-ready MasterScheduleData from frontmatter', () => {
     const data = buildEventMasterSchedule(makeEvent(), leaderMap);
-    expect(data.locations).toEqual(['Elm Room', 'Library', 'Rec Hall']);
+    expect(data.locations).toEqual(['Library', 'Rec Hall', 'Elm Room']);
     expect(data.timeslots.map((t) => t.periodKey)).toEqual(['custom-breakfast', 'morning-first-period', 'afternoon']);
     expect(data.timeslots[0].isCustom).toBe(true);
 

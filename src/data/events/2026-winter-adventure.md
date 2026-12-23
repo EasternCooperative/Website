@@ -168,7 +168,7 @@ schedule:
       isBreak: true
     - label: 'Free time activities'
       start: '13:30'
-      end: '15:45'
+      end: '15:35'
       isBreak: true
     - label: 'Afternoon class'
       start: '15:45'
@@ -203,7 +203,7 @@ classesIntro: |
 
   8 am Breakfast, followed by a short closing program
 
-  **Free time activities.** Every afternoon from 1:30 to 3:45 there are no classes, so you can join in or do your own thing. Some years that means a sledding run, a hike, a trip to the Corning Museum of Glass, or sometimes even axe throwing. There's always someone working on a jigsaw puzzle by the fireplace, and always someone up for a board game. Anyone can add an activity to the free-time schedule, so bring an idea to share and write it in. And if you'd rather take a nap, that counts too.
+  **Free time activities.** Every afternoon from 1:30 to 3:35 there are no classes, so you can join in or do your own thing. Some years that means a sledding run, a hike, a trip to the Corning Museum of Glass, or sometimes even axe throwing. There's always someone working on a jigsaw puzzle by the fireplace, and always someone up for a board game. Anyone can add an activity to the free-time schedule, so bring an idea to share and write it in. And if you'd rather take a nap, that counts too.
 
 # Dropped after sign-ups opened. The schedule tool ignores registrations for these.
 cancelledClasses:
