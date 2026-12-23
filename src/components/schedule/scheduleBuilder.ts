@@ -1,5 +1,6 @@
 import type { Workshop, TimeSlot } from './models';
 import { formatTimeRange } from './timeUtils';
+import { KNOWN_LOCATIONS } from './winterAdventureDefaults';
 
 export interface MasterScheduleData {
   locations: string[];
@@ -51,9 +52,15 @@ export interface FullIndividualSchedule {
   entries: FullScheduleEntry[];
 }
 
+/** Known rooms keep their listed order; any other room sorts after them, alphabetically. */
+function locationRank(location: string): number {
+  const rank = KNOWN_LOCATIONS.indexOf(location);
+  return rank === -1 ? KNOWN_LOCATIONS.length : rank;
+}
+
 export function buildMasterSchedule(workshops: Workshop[], timeslots: TimeSlot[]): MasterScheduleData {
-  const locations = Array.from(new Set(workshops.filter((w) => w.location).map((w) => w.location))).sort((a, b) =>
-    a.localeCompare(b)
+  const locations = Array.from(new Set(workshops.filter((w) => w.location).map((w) => w.location))).sort(
+    (a, b) => locationRank(a) - locationRank(b) || a.localeCompare(b)
   );
   return { locations, timeslots, workshops: workshops.filter((w) => w.location) };
 }

@@ -102,7 +102,7 @@ describe('buildScheduleFrontmatter', () => {
     expect(yaml).toContain("label: 'Morning, first period'");
 
     const grid = buildScheduleGrid(buildEventMasterSchedule(parsed, new Map()));
-    expect(grid.locations).toEqual(['Elm Room', 'Rec Hall']);
+    expect(grid.locations).toEqual(['Rec Hall', 'Elm Room']);
     const periodRow = grid.rows.find((r) => r.kind === 'period');
     if (periodRow?.kind !== 'period') throw new Error('expected a period row');
     expect(periodRow.cells.find((c) => c.location === 'Rec Hall')!.fourDay?.name).toBe('Folk Dance');

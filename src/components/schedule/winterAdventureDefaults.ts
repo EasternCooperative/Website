@@ -1,14 +1,15 @@
 import type { TimeSlot } from './models';
 
 // Known venue locations — update when the retreat facility changes.
+// Order matters: this is the column order of the master schedule grid.
 export const KNOWN_LOCATIONS: string[] = [
-  'Chapel A',
-  'Craft Room',
   'Dining Room',
-  'Elm Room',
-  'Library',
   'Martin Room',
+  'Chapel A',
+  'Library',
+  'Craft Room',
   'Rec Hall',
+  'Elm Room',
 ];
 
 // Canonical WA schedule defaults. Update times here when they change year to year.
@@ -44,7 +45,7 @@ export const DEFAULT_TIMESLOTS: TimeSlot[] = [
     periodKey: 'custom-free-time',
     displayName: 'Free Time',
     startTime: '13:30',
-    endTime: '15:45',
+    endTime: '15:35',
     isCustom: true,
   },
   {
