@@ -542,4 +542,9 @@ describe('event state', () => {
     expect(countdown().hidden).toBe(true);
     expect(label()).toBe('Happening Now');
   });
+
+  it('copes with a hero that has no badge or label to update', async () => {
+    document.body.innerHTML = `<section data-video-hero data-event-start="0" data-event-end="1"></section>`;
+    await expect(loadAndTrigger()).resolves.not.toThrow();
+  });
 });
