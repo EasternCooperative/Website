@@ -506,3 +506,45 @@ describe('initCountdown', () => {
     expect(el.innerHTML).toBe(before);
   });
 });
+
+describe('event state', () => {
+  function buildHero(start: number, end: number) {
+    document.body.innerHTML = `
+      <section data-video-hero data-event-start="${start}" data-event-end="${end}">
+        <span data-event-badge-prefix></span>
+        <p data-event-label></p>
+        <div class="invisible" data-countdown="${new Date(start).toISOString()}"></div>
+      </section>`;
+  }
+  const label = () => document.querySelector('[data-event-label]')!.textContent;
+  const countdown = () => document.querySelector<HTMLElement>('[data-countdown]')!;
+
+  it('reveals the countdown before the event, then moves to Happening Now and Recent Event', async () => {
+    buildHero(Date.now() + 2000, Date.now() + 6000);
+    await loadAndTrigger();
+
+    expect(label()).toBe('Upcoming Event');
+    expect(countdown().classList.contains('invisible')).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(label()).toBe('Happening Now');
+    expect(countdown().hidden).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(label()).toBe('Recent Event');
+    expect(document.querySelector('[data-event-badge-prefix]')!.textContent).toBe('');
+  });
+
+  it('never shows the countdown for an event already under way', async () => {
+    buildHero(Date.now() - 1000, Date.now() + 60_000);
+    await loadAndTrigger();
+
+    expect(countdown().hidden).toBe(true);
+    expect(label()).toBe('Happening Now');
+  });
+
+  it('copes with a hero that has no badge or label to update', async () => {
+    document.body.innerHTML = `<section data-video-hero data-event-start="0" data-event-end="1"></section>`;
+    await expect(loadAndTrigger()).resolves.not.toThrow();
+  });
+});

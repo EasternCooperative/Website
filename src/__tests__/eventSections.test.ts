@@ -345,3 +345,26 @@ describe('offerRows', () => {
     ]);
   });
 });
+
+describe('computeEventSections registration deadline', () => {
+  const data = {
+    date: new Date('2026-12-27T00:00:00Z'),
+    endDate: new Date('2027-01-01T00:00:00Z'),
+    cognitoFormId: '131',
+    registrationDeadline: new Date('2026-12-06T00:00:00Z'),
+  };
+
+  it('stays open through the deadline day', () => {
+    const result = computeEventSections(data, new Date('2026-12-06T00:00:00Z'));
+    expect(result.registrationClosed).toBe(false);
+    expect(result.registerMode).toBe('cognito');
+  });
+
+  it('closes the day after, while the event is still upcoming', () => {
+    const result = computeEventSections(data, new Date('2026-12-07T00:00:00Z'));
+    expect(result.isPast).toBe(false);
+    expect(result.registrationClosed).toBe(true);
+    expect(result.hasEmbeddedForm).toBe(false);
+    expect(result.registerMode).toBe('none');
+  });
+});

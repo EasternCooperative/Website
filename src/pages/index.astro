@@ -13,6 +13,7 @@ import EventCard from '~/components/widgets/EventCard.astro';
 import CallToAction from '~/components/widgets/CallToAction.astro';
 import WidgetWrapper from '~/components/ui/WidgetWrapper.astro';
 import { formatEventDateRange } from '~/utils/dates';
+import { eventWindow, registrationClosesAt } from '~/utils/eventTiming';
 import { renderMarkdown, renderInlineMarkdown, stripMarkdown } from '~/utils/markdown';
 
 // --- Hero videos: lead clip rotates by calendar day so visitors see variety across builds.
@@ -57,7 +58,7 @@ const siteMap = new Map(allSites.map((s) => [s.id, s.data]));
 // concatenate directly into a valid ISO string. The timezone is what matters here.
 const now = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) + 'T00:00:00Z');
 const upcomingAll = allEvents
-  .filter((e) => (e.data.endDate ?? e.data.date) >= now)
+  .filter((e) => (e.data.endDate ?? e.data.date) >= now && eventWindow(e.data).end > Date.now())
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime());
 
 const featuredEvent = upcomingAll[0];
@@ -89,11 +90,9 @@ const metadata = {
       landing?.heroSubtitle ??
         'An intergenerational community for people of all ages — music, dance, games, crafts, and friendship.'
     )}
-    badge={featuredEvent ? `Next Event · ${featuredDateStr}` : undefined}
     eventCard={
       featuredEvent
         ? {
-            label: 'Upcoming Event',
             title: featuredEvent.data.title,
             date: featuredDateStr,
             location: featuredVenue!.location,
@@ -101,7 +100,8 @@ const metadata = {
               ? `Register by ${featuredEvent.data.registrationDeadline.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}`
               : undefined,
             image: featuredVenue!.image,
-            dateISO: featuredEvent.data.date.toISOString(),
+            ...eventWindow(featuredEvent.data),
+            registrationClosesAt: registrationClosesAt(featuredEvent.data),
             hasRegistration: !!(featuredEvent.data.registrationUrl || featuredEvent.data.cognitoFormId),
           }
         : undefined
@@ -242,6 +242,7 @@ const metadata = {
                 image={v.image}
                 excerpt={event.data.excerpt}
                 hasRegistration={!!(event.data.registrationUrl || event.data.cognitoFormId)}
+                registrationClosesAt={registrationClosesAt(event.data)}
                 variant="upcoming"
               />
             </li>

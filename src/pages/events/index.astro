@@ -7,6 +7,7 @@ import RollingLabel from '~/components/common/RollingLabel.astro';
 import RangeSlider from '~/components/ui/RangeSlider.astro';
 import eventsListSettings from '~/data/settings/events-list.json';
 import { formatEventDateRange } from '~/utils/dates';
+import { eventWindow, registrationClosesAt } from '~/utils/eventTiming';
 import { resolveVenue } from '~/utils/resolveEvent';
 import { computeEventSections } from '~/utils/eventSections';
 import { resolveClassLeaderNames } from '~/utils/classes';
@@ -91,7 +92,7 @@ const itemListJsonLd = {
       },
       url: Astro.site ? new URL(`/events/${event.id}`, Astro.site).href : `https://ecrs.org/events/${event.id}`,
       ...(() => {
-        const { offerRows, isPast } = computeEventSections(event.data, now);
+        const { offerRows, registrationClosed } = computeEventSections(event.data, now);
         if (offerRows.length === 0) return {};
         const eventUrl = Astro.site
           ? new URL(`/events/${event.id}`, Astro.site).href
@@ -102,7 +103,7 @@ const itemListJsonLd = {
             name: p.label,
             price: p.fullWeekend === 'Free' ? '0' : (p.fullWeekend?.replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0] ?? '0'),
             priceCurrency: 'USD',
-            availability: isPast ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+            availability: registrationClosed ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
             url: event.data.registrationUrl || eventUrl,
             ...(event.data.registrationOpenDate && {
               validFrom: event.data.registrationOpenDate.toISOString().split('T')[0],
@@ -153,6 +154,8 @@ const itemListJsonLd = {
                 excerpt={event.data.excerpt}
                 registrationDeadline={event.data.registrationDeadline}
                 hasRegistration={!!(event.data.registrationUrl || event.data.cognitoFormId)}
+                registrationClosesAt={registrationClosesAt(event.data)}
+                during={eventWindow(event.data)}
                 variant="upcoming"
               />
             </li>

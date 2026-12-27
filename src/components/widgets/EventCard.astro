@@ -10,6 +10,10 @@ interface Props {
   excerpt?: string;
   registrationDeadline?: Date;
   hasRegistration?: boolean;
+  /** Epoch milliseconds; the card stops offering registration after it. */
+  registrationClosesAt?: number;
+  /** Real start and end instants; the card says "Happening Now" between them. */
+  during?: { start: number; end: number };
   variant?: 'upcoming' | 'past';
 }
 
@@ -22,10 +26,14 @@ const {
   excerpt,
   registrationDeadline,
   hasRegistration = false,
+  registrationClosesAt,
+  during,
   variant = 'upcoming',
 } = Astro.props;
 
 const isPast = variant === 'past';
+const closed = registrationClosesAt !== undefined && Date.now() >= registrationClosesAt;
+const offersRegistration = hasRegistration && !closed;
 ---
 
 <a
@@ -64,6 +72,17 @@ const isPast = variant === 'past';
     <p class:list={['text-xs font-bold uppercase tracking-widest mb-1', isPast ? 'text-muted' : 'text-primary']}>
       {date}
     </p>
+    {during && (
+      <span data-hide-at={during.end} hidden={Date.now() >= during.end}>
+        <span
+          class="inline-block mb-2 px-3 py-1 text-xs font-bold uppercase tracking-widest rounded-full bg-[rgb(0,120,164)] text-white"
+          data-show-at={during.start}
+          hidden={Date.now() < during.start}
+        >
+          Happening Now
+        </span>
+      </span>
+    )}
     <p
       class:list={[
         'font-heading font-bold text-heading group-hover:text-primary transition-colors',
@@ -76,8 +95,8 @@ const isPast = variant === 'past';
 
     {!isPast && excerpt && <p class="text-sm text-default line-clamp-3 flex-1 mt-2">{excerpt}</p>}
 
-    {!isPast && registrationDeadline && (
-      <p class="text-xs text-secondary font-semibold mt-3">
+    {!isPast && !closed && registrationDeadline && (
+      <p class="text-xs text-secondary font-semibold mt-3" data-hide-at={registrationClosesAt}>
         Register by{' '}
         {registrationDeadline.toLocaleDateString('en-US', {
           month: 'long',
@@ -90,8 +109,22 @@ const isPast = variant === 'past';
 
     {!isPast && (
       <span class="mt-4 text-sm font-semibold text-primary group-hover:underline">
-        {hasRegistration ? 'Register Now →' : 'Learn More →'}
+        {offersRegistration ? (
+          <>
+            <span data-hide-at={registrationClosesAt}>Register Now →</span>
+            <span data-show-at={registrationClosesAt} hidden>
+              Learn More →
+            </span>
+          </>
+        ) : (
+          'Learn More →'
+        )}
       </span>
     )}
   </div>
 </a>
+
+<script>
+  import { initTimedVisibility } from '~/utils/timedVisibility';
+  initTimedVisibility();
+</script>

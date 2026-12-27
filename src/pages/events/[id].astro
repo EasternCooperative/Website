@@ -27,6 +27,7 @@ type ResolvedLeader = {
   role: 'assistant' | undefined;
 };
 import { computeEventSections } from '~/utils/eventSections';
+import { registrationClosesAt } from '~/utils/eventTiming';
 import { formatEventDateRange, formatEventDayShort } from '~/utils/dates';
 
 export async function getStaticPaths() {
@@ -122,10 +123,10 @@ function formatDate(d: Date) {
 // en-CA produces YYYY-MM-DD output (the only locale that does), which lets us
 // concatenate directly into a valid ISO string. The timezone is what matters here.
 const nowET = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) + 'T00:00:00Z');
-const { isPast, pricingRows, offerRows, jumpLinks, showJumpNav, cancellationCutoff } = computeEventSections(
-  data,
-  nowET
-);
+const { isPast, registrationClosed, pricingRows, offerRows, jumpLinks, showJumpNav, cancellationCutoff } =
+  computeEventSections(data, nowET);
+// The browser hides registration from this instant, ahead of the next rebuild.
+const closesAt = registrationClosesAt(data);
 const DateBlock = isPast ? 'div' : 'a';
 
 type PricingTier = NonNullable<typeof data.pricing>[0];
@@ -221,7 +222,7 @@ const jsonLd = {
           // separators are stripped first so "$1,200" still parses as 1200, not 1.
           price: p.fullWeekend === 'Free' ? '0' : (p.fullWeekend?.replace(/,/g, '').match(/\d+(\.\d+)?/)?.[0] ?? '0'),
           priceCurrency: 'USD',
-          availability: isPast ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
+          availability: registrationClosed ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
           url: data.registrationUrl || pageUrl,
           ...(data.registrationOpenDate && {
             validFrom: data.registrationOpenDate.toISOString().split('T')[0],
@@ -516,8 +517,8 @@ const breadcrumbJsonLd = {
             );
           })()}
 
-        {data.earlyBirdDeadline && !isPast && (
-          <div class="flex gap-3 items-start">
+        {data.earlyBirdDeadline && !registrationClosed && (
+          <div class="flex gap-3 items-start" data-hide-at={closesAt}>
             <span class="text-secondary mt-0.5 flex-shrink-0" aria-hidden="true">
               <svg
                 width="20"
@@ -546,8 +547,8 @@ const breadcrumbJsonLd = {
           </div>
         )}
 
-        {data.registrationDeadline && !isPast && (
-          <div class="flex gap-3 items-start">
+        {data.registrationDeadline && !registrationClosed && (
+          <div class="flex gap-3 items-start" data-hide-at={closesAt}>
             <span class="text-secondary mt-0.5 flex-shrink-0" aria-hidden="true">
               <svg
                 width="20"
@@ -600,13 +601,19 @@ const breadcrumbJsonLd = {
 
       <!-- Action buttons -->
       <div class="flex flex-wrap gap-4 mb-10">
-        {!isPast && (data.cognitoFormId || data.zeffyFormUrl) && (
-          <a href="#registration" class="btn btn-primary">
+        {!registrationClosed && (data.cognitoFormId || data.zeffyFormUrl) && (
+          <a href="#registration" class="btn btn-primary" data-hide-at={closesAt}>
             Register Now
           </a>
         )}
-        {!isPast && !data.cognitoFormId && !data.zeffyFormUrl && data.registrationUrl && (
-          <a href={data.registrationUrl} class="btn btn-primary" target="_blank" rel="noopener noreferrer">
+        {!registrationClosed && !data.cognitoFormId && !data.zeffyFormUrl && data.registrationUrl && (
+          <a
+            href={data.registrationUrl}
+            data-hide-at={closesAt}
+            class="btn btn-primary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Register Now
           </a>
         )}
@@ -662,6 +669,7 @@ const breadcrumbJsonLd = {
           {jumpLinks.map((link) => (
             <a
               href={link.href}
+              data-hide-at={link.href === '#registration' ? closesAt : undefined}
               class="text-sm font-semibold text-primary border border-primary/30 rounded-full px-3 py-1 hover:bg-primary/5 transition-colors"
             >
               {link.label} ↓
@@ -1257,8 +1265,8 @@ const breadcrumbJsonLd = {
   <!-- ============================================================
        REGISTRATION FORM
        ============================================================ -->
-  {!isPast && (data.cognitoFormId || data.zeffyFormUrl) && (
-    <div id="registration" class="scroll-mt-24">
+  {!registrationClosed && (data.cognitoFormId || data.zeffyFormUrl) && (
+    <div id="registration" class="scroll-mt-24" data-hide-at={closesAt}>
       <div class="max-w-4xl mx-auto px-4 sm:px-6 pt-4 pb-2">
         <h2 class="font-heading text-2xl font-bold text-heading">Register</h2>
       </div>
@@ -1276,6 +1284,8 @@ const breadcrumbJsonLd = {
   {!isPast &&
     (() => {
       const hasRegistration = !!(data.registrationUrl || data.cognitoFormId || data.zeffyFormUrl);
+      // Nothing left to invite anyone to once registration for the event has closed.
+      if (hasRegistration && registrationClosed) return null;
       const isMultiDay = !!data.endDate;
       const ctaTitle = hasRegistration
         ? siteSettings.eventCtaTitle
@@ -1290,27 +1300,29 @@ const breadcrumbJsonLd = {
           ? siteSettings.eventCtaSubtitleDropIn
           : siteSettings.eventCtaSubtitleComingSoon;
       return (
-        <CallToAction
-          title={ctaTitle}
-          subtitle={renderInlineMarkdown(ctaSubtitle)}
-          actions={
-            data.registrationUrl
-              ? [
-                  { variant: 'primary', text: 'Register Now', href: data.registrationUrl, target: '_blank' },
-                  { text: 'Contact Us', href: '/contact' },
-                ]
-              : data.cognitoFormId || data.zeffyFormUrl
-                ? [{ variant: 'primary', text: 'Contact Us', href: '/contact' }]
-                : [
-                    { variant: 'primary', text: 'Contact Us', href: '/contact' },
-                    { text: 'All Events', href: '/events' },
+        <div data-hide-at={hasRegistration ? closesAt : undefined}>
+          <CallToAction
+            title={ctaTitle}
+            subtitle={renderInlineMarkdown(ctaSubtitle)}
+            actions={
+              data.registrationUrl
+                ? [
+                    { variant: 'primary', text: 'Register Now', href: data.registrationUrl, target: '_blank' },
+                    { text: 'Contact Us', href: '/contact' },
                   ]
-          }
-        >
-          <Fragment slot="bg">
-            <div class="absolute inset-0 bg-primary/5 dark:bg-transparent" />
-          </Fragment>
-        </CallToAction>
+                : data.cognitoFormId || data.zeffyFormUrl
+                  ? [{ variant: 'primary', text: 'Contact Us', href: '/contact' }]
+                  : [
+                      { variant: 'primary', text: 'Contact Us', href: '/contact' },
+                      { text: 'All Events', href: '/events' },
+                    ]
+            }
+          >
+            <Fragment slot="bg">
+              <div class="absolute inset-0 bg-primary/5 dark:bg-transparent" />
+            </Fragment>
+          </CallToAction>
+        </div>
       );
     })()}
 
@@ -1405,7 +1417,9 @@ const breadcrumbJsonLd = {
 <script>
   import { initEventPageInteractions } from '~/utils/eventPageInteractions';
   import { initPhotoLightbox } from '~/utils/photoLightbox';
+  import { initTimedVisibility } from '~/utils/timedVisibility';
 
   initEventPageInteractions();
   initPhotoLightbox();
+  initTimedVisibility();
 </script>
