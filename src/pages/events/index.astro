@@ -7,6 +7,7 @@ import RollingLabel from '~/components/common/RollingLabel.astro';
 import RangeSlider from '~/components/ui/RangeSlider.astro';
 import eventsListSettings from '~/data/settings/events-list.json';
 import { formatEventDateRange } from '~/utils/dates';
+import { registrationClosesAt } from '~/utils/eventTiming';
 import { resolveVenue } from '~/utils/resolveEvent';
 import { computeEventSections } from '~/utils/eventSections';
 import { resolveClassLeaderNames } from '~/utils/classes';
@@ -153,6 +154,7 @@ const itemListJsonLd = {
                 excerpt={event.data.excerpt}
                 registrationDeadline={event.data.registrationDeadline}
                 hasRegistration={!!(event.data.registrationUrl || event.data.cognitoFormId)}
+                registrationClosesAt={registrationClosesAt(event.data)}
                 variant="upcoming"
               />
             </li>

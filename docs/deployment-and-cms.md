@@ -15,10 +15,13 @@ changing CI, the CMS config, or anything touching `main`.
 - **Do not add branch protection or required status checks to `main`.**
   Sveltia CMS commits directly to `main` (see below); required checks would
   block every content edit.
-- **Weekly rebuild** (`.github/workflows/scheduled-deploy.yml`): Mondays
-  08:00 UTC, a Cloudflare deploy hook rebuilds the site. The site is static,
-  so date-dependent output (upcoming vs. past events) only changes at build
-  time — the cron rolls events over even when nothing is committed.
+- **Daily rebuild** (`.github/workflows/scheduled-deploy.yml`): at 05:17 UTC,
+  shortly after midnight Eastern, a Cloudflare deploy hook rebuilds the site.
+  The site is static, so most date-dependent output (upcoming vs. past events)
+  only changes at build time, and the cron rolls events over even when nothing
+  is committed. GitHub often starts scheduled runs hours late, so the homepage
+  hero's state and the closing of registration are also decided in the browser
+  (`src/utils/eventTiming.ts`, `src/utils/timedVisibility.ts`).
 - **Path-aware CI** (`.github/workflows/actions.yaml`): commits that only
   touch content (`src/data/**`, `public/images/**` — i.e. every Sveltia
   edit) run just the fast validators (`check` + `build`). Code changes also

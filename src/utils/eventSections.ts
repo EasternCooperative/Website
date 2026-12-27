@@ -17,6 +17,7 @@ export type EventSectionsInput = {
   cognitoFormId?: string;
   zeffyFormUrl?: string;
   registrationUrl?: string;
+  registrationDeadline?: Date;
   showCancellationPolicy?: boolean;
   cancellationCutoffDate?: Date;
 };
@@ -27,6 +28,7 @@ export type TuitionDisplay = 'card' | 'table' | 'none';
 
 export type EventSections = {
   isPast: boolean;
+  registrationClosed: boolean;
   pricingRows: PricingTier[];
   offerRows: PricingTier[];
   hasCosts: boolean;
@@ -53,6 +55,8 @@ function formatPrice(n: number): string {
 
 export function computeEventSections(data: EventSectionsInput, now = new Date()): EventSections {
   const isPast = (data.endDate ?? data.date) < now;
+  // Callers pass `now` as a calendar date, so the deadline day itself is still open.
+  const registrationClosed = isPast || (!!data.registrationDeadline && data.registrationDeadline < now);
 
   const pricingRows = (data.pricing ?? []).filter((p) => p.label);
   // JSON-LD Offers need a flat list of priced tiers. Events with a simple age-based
@@ -92,7 +96,7 @@ export function computeEventSections(data: EventSectionsInput, now = new Date())
 
   const hasCosts = !!(data.fee || data.tuition?.length || data.accommodations?.length || pricingRows.length);
   const hasClasses = !!data.classes?.length;
-  const hasEmbeddedForm = !isPast && !!(data.cognitoFormId || data.zeffyFormUrl);
+  const hasEmbeddedForm = !registrationClosed && !!(data.cognitoFormId || data.zeffyFormUrl);
 
   const jumpLinks: JumpLink[] = [
     hasCosts && { href: '#costs', label: 'Costs' },
@@ -103,7 +107,7 @@ export function computeEventSections(data: EventSectionsInput, now = new Date())
   const showJumpNav = jumpLinks.length >= 2;
 
   let registerMode: RegisterMode = 'none';
-  if (!isPast) {
+  if (!registrationClosed) {
     if (data.cognitoFormId) registerMode = 'cognito';
     else if (data.zeffyFormUrl) registerMode = 'zeffy';
     else if (data.registrationUrl) registerMode = 'url';
@@ -127,6 +131,7 @@ export function computeEventSections(data: EventSectionsInput, now = new Date())
 
   return {
     isPast,
+    registrationClosed,
     pricingRows,
     offerRows,
     hasCosts,

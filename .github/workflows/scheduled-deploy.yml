@@ -2,7 +2,7 @@ name: Scheduled site rebuild
 
 on:
   schedule:
-    - cron: '0 8 * * 1'  # Every Monday 8am UTC
+    - cron: '17 5 * * *'  # Daily, shortly after midnight Eastern
   workflow_dispatch:       # Allow manual trigger from Actions tab
 
 permissions: {}

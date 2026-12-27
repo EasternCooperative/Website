@@ -2,6 +2,7 @@
 import '~/assets/styles/video-hero.css';
 
 import Image from '~/components/common/Image.astro';
+import { eventState } from '~/utils/eventTiming';
 
 interface VideoSource {
   webm: string;
@@ -13,14 +14,14 @@ export interface Props {
   videos: VideoSource[];
   title: string;
   subtitle?: string;
-  /** Small badge above the headline — e.g. "Next Event · June 12–14". Links to eventHref if provided. */
-  badge?: string;
   /** Frosted-glass info card rendered below the subtitle. Links to eventHref if provided. */
   eventCard?: {
-    label: string;
     title: string;
     date: string;
-    dateISO?: string;
+    /** Real start and end instants, in epoch milliseconds. */
+    start: number;
+    end: number;
+    registrationClosesAt: number;
     location: string;
     deadline?: string;
     image?: string;
@@ -34,12 +35,12 @@ export interface Props {
   secondaryCta?: { text: string; href: string };
 }
 
-const { videos, title, subtitle, badge, eventCard, eventHref, secondaryEvent, primaryCta, secondaryCta } = Astro.props;
+const { videos, title, subtitle, eventCard, eventHref, secondaryEvent, primaryCta, secondaryCta } = Astro.props;
 
 const titleLines = title.split('. ').map((part, i, arr) => (i < arr.length - 1 ? part + '.' : part));
 
-function countdownUnits(dateISO: string): { value: string; label: string }[] {
-  const diff = new Date(dateISO).getTime() - Date.now();
+function countdownUnits(target: number): { value: string; label: string }[] {
+  const diff = target - Date.now();
   if (diff <= 0) return [];
   const totalDays = Math.floor(diff / 86_400_000);
   const hours = Math.floor((diff % 86_400_000) / 3_600_000);
@@ -73,11 +74,18 @@ function countdownUnits(dateISO: string): { value: string; label: string }[] {
   ];
 }
 
-const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : [];
+// Rendered invisible, only to reserve the countdown's space until the browser fills it in.
+const ssrCountdown = eventCard ? countdownUnits(eventCard.start) : [];
+const state = eventCard ? eventState(Date.now(), eventCard.start, eventCard.end) : undefined;
+const badgePrefix = state && { upcoming: 'Next Event · ', now: 'Happening Now · ', past: '' }[state];
+const eventLabel = state && { upcoming: 'Upcoming Event', now: 'Happening Now', past: 'Recent Event' }[state];
+const registrationOpen = !!eventCard?.hasRegistration && Date.now() < eventCard.registrationClosesAt;
 ---
 
 <!-- min-height so content is never clipped — section grows on small screens instead of creating an inner scroll trap -->
 <section
+  data-event-start={eventCard?.start}
+  data-event-end={eventCard?.end}
   data-video-hero
   class="relative not-prose overflow-hidden"
   style="min-height: max(600px, 100svh);"
@@ -132,10 +140,13 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
         /* Two-column: text left, event card right */
         <div class="grid lg:grid-cols-2 gap-10 lg:gap-16 items-center relative">
           <div class="text-center lg:text-left">
-            {badge && (
+            {eventCard && (
               <div class="inline-flex items-center gap-2 mb-5 px-4 py-1.5 rounded-full bg-[rgb(0,120,164)] backdrop-blur-sm text-white text-sm font-bold uppercase tracking-widest shadow-lg">
                 <span class="w-2 h-2 rounded-full bg-white/80 animate-pulse" aria-hidden="true" />
-                {badge}
+                <span>
+                  <span data-event-badge-prefix>{badgePrefix}</span>
+                  {eventCard.date}
+                </span>
               </div>
             )}
 
@@ -194,7 +205,9 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                 )}
                 <div class="flex flex-col sm:flex-row items-start gap-6 p-5 sm:p-8 lg:p-10">
                   <div class="flex-1 min-w-0 w-full sm:w-auto [container-type:inline-size]">
-                    <p class="text-xs font-bold uppercase tracking-widest text-white/90 mb-3">{eventCard.label}</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-white/90 mb-3" data-event-label>
+                      {eventLabel}
+                    </p>
                     <p
                       class="font-heading font-bold text-white leading-snug mb-2 group-hover:underline [--max:1.5rem] lg:[--max:1.875rem] [font-size:max(1.125rem,min(var(--max),calc(100cqw/(var(--chars)*0.47))))]"
                       style={`--chars:${eventCard.title.length}`}
@@ -222,8 +235,11 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                         {eventCard.location}
                       </p>
                     )}
-                    {eventCard.deadline && (
-                      <p class="text-amber-300 text-sm font-semibold mt-4 flex items-center gap-1.5">
+                    {eventCard.deadline && Date.now() < eventCard.registrationClosesAt && (
+                      <p
+                        class="text-amber-300 text-sm font-semibold mt-4 flex items-center gap-1.5"
+                        data-hide-at={eventCard.registrationClosesAt}
+                      >
                         <svg
                           class="w-4 h-4 shrink-0"
                           fill="none"
@@ -241,7 +257,7 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                   </div>
                   <div class="shrink-0 flex flex-row sm:flex-col items-center gap-5 border-t sm:border-t-0 sm:border-l border-white/20 pt-4 sm:pt-0 sm:pl-6 w-full sm:w-auto">
                     {ssrCountdown.length > 0 && (
-                      <div data-countdown={eventCard.dateISO}>
+                      <div data-countdown={new Date(eventCard.start).toISOString()} class="invisible">
                         <div class="flex gap-4 items-start">
                           {ssrCountdown.map((u) => (
                             <div class="text-center">
@@ -255,7 +271,16 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                       </div>
                     )}
                     <span class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[rgb(214,40,115)] group-hover:bg-secondary text-white text-sm font-bold uppercase tracking-wide transition-colors shadow-lg whitespace-nowrap">
-                      {eventCard.hasRegistration ? 'Register Now' : 'Learn More'}
+                      {registrationOpen ? (
+                        <>
+                          <span data-hide-at={eventCard.registrationClosesAt}>Register Now</span>
+                          <span data-show-at={eventCard.registrationClosesAt} hidden>
+                            Learn More
+                          </span>
+                        </>
+                      ) : (
+                        'Learn More'
+                      )}
                       <svg
                         class="w-4 h-4"
                         fill="none"
@@ -292,7 +317,9 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                 <div class="flex flex-col p-8 lg:p-10">
                   <div class="flex items-start gap-6">
                     <div class="flex-1 min-w-0 [container-type:inline-size]">
-                      <p class="text-xs font-bold uppercase tracking-widest text-white/90 mb-3">{eventCard.label}</p>
+                      <p class="text-xs font-bold uppercase tracking-widest text-white/90 mb-3" data-event-label>
+                        {eventLabel}
+                      </p>
                       <p
                         class="font-heading font-bold text-white leading-snug mb-2 [--max:1.5rem] lg:[--max:1.875rem] [font-size:max(1.125rem,min(var(--max),calc(100cqw/(var(--chars)*0.47))))]"
                         style={`--chars:${eventCard.title.length}`}
@@ -306,12 +333,20 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
                         {eventCard.date}
                       </p>
                       {eventCard.location && <p class="text-white/85 text-sm mt-1">{eventCard.location}</p>}
-                      {eventCard.deadline && (
-                        <p class="text-amber-300 text-sm font-semibold mt-4">{eventCard.deadline}</p>
+                      {eventCard.deadline && Date.now() < eventCard.registrationClosesAt && (
+                        <p
+                          class="text-amber-300 text-sm font-semibold mt-4"
+                          data-hide-at={eventCard.registrationClosesAt}
+                        >
+                          {eventCard.deadline}
+                        </p>
                       )}
                     </div>
-                    {eventCard.dateISO && (
-                      <div data-countdown={eventCard.dateISO} class="shrink-0 border-l border-white/20 pl-6" />
+                    {state === 'upcoming' && (
+                      <div
+                        data-countdown={new Date(eventCard.start).toISOString()}
+                        class="invisible shrink-0 border-l border-white/20 pl-6"
+                      />
                     )}
                   </div>
                 </div>
@@ -334,13 +369,6 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
       ) : (
         /* No event card — single column, centered */
         <div class="max-w-3xl mx-auto text-center">
-          {badge && (
-            <div class="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full bg-[rgb(0,120,164)] backdrop-blur-sm text-white text-sm font-bold uppercase tracking-widest shadow-lg">
-              <span class="w-2 h-2 rounded-full bg-white/80 animate-pulse" aria-hidden="true" />
-              {badge}
-            </div>
-          )}
-
           <h1 class="font-hero text-5xl sm:text-6xl md:text-7xl font-bold leading-tight text-white drop-shadow-lg mb-4">
             {titleLines.map((line) => (
               <span class="block">{line}</span>
@@ -434,4 +462,6 @@ const ssrCountdown = eventCard?.dateISO ? countdownUnits(eventCard.dateISO) : []
   import { initVideoHeroPage } from '~/utils/videoHero';
 
   initVideoHeroPage();
+  import { initTimedVisibility } from '~/utils/timedVisibility';
+  initTimedVisibility();
 </script>

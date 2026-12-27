@@ -1,3 +1,5 @@
+import { eventState } from './eventTiming';
+
 function applyHeaderOffset(header: HTMLElement, section: HTMLElement, content: HTMLElement | null) {
   const h = header.getBoundingClientRect().height;
   section.style.marginTop = `-${h}px`;
@@ -217,6 +219,28 @@ function initVideoHero() {
   }
 }
 
+const EVENT_LABELS = { upcoming: 'Upcoming Event', now: 'Happening Now', past: 'Recent Event' };
+const EVENT_BADGES = { upcoming: 'Next Event · ', now: 'Happening Now · ', past: '' };
+
+/** Picks the hero's wording from the visitor's clock, not the build's. */
+function applyEventState() {
+  const el = document.querySelector<HTMLElement>('[data-event-start]');
+  if (!el) return;
+  const state = eventState(Date.now(), Number(el.dataset.eventStart), Number(el.dataset.eventEnd));
+  const label = el.querySelector('[data-event-label]');
+  if (label) label.textContent = EVENT_LABELS[state];
+  const prefix = el.querySelector('[data-event-badge-prefix]');
+  if (prefix) prefix.textContent = EVENT_BADGES[state];
+}
+
+let eventStateTimer: ReturnType<typeof setInterval> | undefined;
+
+function initEventState() {
+  clearInterval(eventStateTimer);
+  applyEventState();
+  eventStateTimer = setInterval(applyEventState, 1000);
+}
+
 function initCountdown() {
   const el = document.querySelector<HTMLElement>('[data-countdown]');
   if (!el || el.dataset.countdownInitialized === 'true') return;
@@ -305,8 +329,10 @@ function initCountdown() {
     render(diff);
   }
 
-  tick();
   const intervalId = setInterval(tick, 1000);
+  tick();
+  // The build leaves it invisible so that its out-of-date numbers never show.
+  el.classList.remove('invisible');
   document.addEventListener('astro:before-preparation', () => clearInterval(intervalId), { once: true });
 }
 
@@ -314,6 +340,7 @@ export function initVideoHeroPage(): void {
   function run() {
     initVideoHero();
     initCountdown();
+    initEventState();
   }
 
   // astro:page-load is wired to the browser's native `load` event for the
