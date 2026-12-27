@@ -517,8 +517,8 @@ const breadcrumbJsonLd = {
             );
           })()}
 
-        {data.earlyBirdDeadline && !isPast && (
-          <div class="flex gap-3 items-start">
+        {data.earlyBirdDeadline && !registrationClosed && (
+          <div class="flex gap-3 items-start" data-hide-at={closesAt}>
             <span class="text-secondary mt-0.5 flex-shrink-0" aria-hidden="true">
               <svg
                 width="20"
