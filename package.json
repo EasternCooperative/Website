@@ -38,7 +38,7 @@
   },
   "dependencies": {
     "@astrojs/markdown-remark": "7.4.0",
-    "@astrojs/react": "^7.1.10",
+    "@astrojs/react": "^7.1.11",
     "@astrojs/sitemap": "^3.7.8",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource/oswald": "^5.2.8",
@@ -47,7 +47,7 @@
     "@types/react-dom": "^19.2.3",
     "@videojs/react": "^10.10.0",
     "@vnedyalk0v/react19-simple-maps": "^2.0.12",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "astro-icon": "^1.1.5",
     "astro-pagefind": "^2.0.1",
     "astro-seo": "^1.1.0",
