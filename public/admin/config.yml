@@ -450,6 +450,7 @@ collections:
                   label: 'Captions (WebVTT)',
                   name: 'captions',
                   widget: 'file',
+                  required: false,
                   media_libraries: { default: { config: { folders: ['assets:videos'] } } },
                 }
               - { label: 'Description', name: 'description', widget: 'text', required: false }
