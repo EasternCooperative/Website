@@ -142,7 +142,7 @@ export function liftCaptions(slide: HTMLElement | null) {
 
 interface Props {
   src: string;
-  captions: string;
+  captions?: string;
   poster: string;
   title: string;
   /** Width / height of the video, so the player fits the slide without letterboxing. */
@@ -163,7 +163,7 @@ export default function GalleryVideoPlayer({ src, captions, poster, title, aspec
       <VideoPlayer poster={poster} title={title} defaultPlaybackRates={PLAYBACK_RATES}>
         <VideoSkin className="ecrs-player" style={{ '--ecrs-aspect': aspect } as React.CSSProperties}>
           <Video src={src} playsInline preload="metadata" aria-label={title}>
-            <track kind="captions" src={captions} srcLang="en" label="English" default />
+            {captions && <track kind="captions" src={captions} srcLang="en" label="English" default />}
           </Video>
         </VideoSkin>
         <PlayerSetup src={src} />

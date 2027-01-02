@@ -114,8 +114,8 @@ export interface GalleryPhoto {
 
 export interface GalleryVideo {
   src: string;
-  /** WebVTT captions file. */
-  captions: string;
+  /** WebVTT captions file; omitted when there is no reliable transcript. */
+  captions?: string;
   /** Display length, e.g. "5:27". */
   duration?: string;
 }
