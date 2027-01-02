@@ -1,4 +1,4 @@
-import { eventState } from './eventTiming';
+import { applyHeroEvents } from './heroEvents';
 
 function applyHeaderOffset(header: HTMLElement, section: HTMLElement, content: HTMLElement | null) {
   const h = header.getBoundingClientRect().height;
@@ -219,31 +219,16 @@ function initVideoHero() {
   }
 }
 
-const EVENT_LABELS = { upcoming: 'Upcoming Event', now: 'Happening Now', past: 'Recent Event' };
-const EVENT_BADGES = { upcoming: 'Next Event · ', now: 'Happening Now · ', past: '' };
-
-/** Picks the hero's wording from the visitor's clock, not the build's. */
-function applyEventState() {
-  const el = document.querySelector<HTMLElement>('[data-event-start]');
-  if (!el) return;
-  const state = eventState(Date.now(), Number(el.dataset.eventStart), Number(el.dataset.eventEnd));
-  const label = el.querySelector('[data-event-label]');
-  if (label) label.textContent = EVENT_LABELS[state];
-  const prefix = el.querySelector('[data-event-badge-prefix]');
-  if (prefix) prefix.textContent = EVENT_BADGES[state];
-}
-
 let eventStateTimer: ReturnType<typeof setInterval> | undefined;
 
 function initEventState() {
   clearInterval(eventStateTimer);
-  applyEventState();
-  eventStateTimer = setInterval(applyEventState, 1000);
+  applyHeroEvents();
+  eventStateTimer = setInterval(applyHeroEvents, 1000);
 }
 
-function initCountdown() {
-  const el = document.querySelector<HTMLElement>('[data-countdown]');
-  if (!el || el.dataset.countdownInitialized === 'true') return;
+function initCountdown(el: HTMLElement) {
+  if (el.dataset.countdownInitialized === 'true') return;
   el.dataset.countdownInitialized = 'true';
 
   const target = new Date(el.dataset.countdown!).getTime();
@@ -310,7 +295,7 @@ function initCountdown() {
         row.append(wrapper);
         return value;
       });
-      el!.replaceChildren(row);
+      el.replaceChildren(row);
       currentLabels = labels;
     }
 
@@ -322,7 +307,7 @@ function initCountdown() {
   function tick() {
     const diff = target - Date.now();
     if (diff <= 0) {
-      el!.hidden = true;
+      el.hidden = true;
       clearInterval(intervalId);
       return;
     }
@@ -336,10 +321,14 @@ function initCountdown() {
   document.addEventListener('astro:before-preparation', () => clearInterval(intervalId), { once: true });
 }
 
+function initCountdowns() {
+  document.querySelectorAll<HTMLElement>('[data-countdown]').forEach(initCountdown);
+}
+
 export function initVideoHeroPage(): void {
   function run() {
     initVideoHero();
-    initCountdown();
+    initCountdowns();
     initEventState();
   }
 
@@ -349,7 +338,7 @@ export function initVideoHeroPage(): void {
   // ad scripts. Run once the DOM itself is ready instead, so the hero video
   // doesn't wait on unrelated network activity. astro:page-load still drives
   // every subsequent view-transition navigation, which has no DOMContentLoaded
-  // of its own. initVideoHero/initCountdown each guard against being run
+  // of its own. initVideoHero/initCountdowns each guard against being run
   // twice on the same elements.
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', run, { once: true });

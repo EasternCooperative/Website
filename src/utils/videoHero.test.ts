@@ -426,6 +426,15 @@ describe('initCountdown', () => {
     document.body.innerHTML = `<div data-countdown="${iso}"></div>`;
   }
 
+  it('starts every countdown on the page, not just the first', async () => {
+    const iso = new Date(Date.now() + 60_000).toISOString();
+    document.body.innerHTML = `<div data-countdown="${iso}"></div><div data-countdown="${iso}"></div>`;
+    await loadAndTrigger();
+
+    const rendered = Array.from(document.querySelectorAll('[data-countdown]'), (el) => el.children.length);
+    expect(rendered).toEqual([1, 1]);
+  });
+
   it('does nothing when there is no [data-countdown] element', async () => {
     document.body.innerHTML = '';
     await expect(loadAndTrigger()).resolves.not.toThrow();
@@ -510,10 +519,12 @@ describe('initCountdown', () => {
 describe('event state', () => {
   function buildHero(start: number, end: number) {
     document.body.innerHTML = `
-      <section data-video-hero data-event-start="${start}" data-event-end="${end}">
-        <span data-event-badge-prefix></span>
-        <p data-event-label></p>
-        <div class="invisible" data-countdown="${new Date(start).toISOString()}"></div>
+      <section data-video-hero>
+        <div data-hero-slot="0"><span data-event-badge-prefix></span></div>
+        <div data-hero-slot="0" data-event-start="${start}" data-event-end="${end}">
+          <p data-event-label></p>
+          <div class="invisible" data-countdown="${new Date(start).toISOString()}"></div>
+        </div>
       </section>`;
   }
   const label = () => document.querySelector('[data-event-label]')!.textContent;
@@ -544,7 +555,7 @@ describe('event state', () => {
   });
 
   it('copes with a hero that has no badge or label to update', async () => {
-    document.body.innerHTML = `<section data-video-hero data-event-start="0" data-event-end="1"></section>`;
+    document.body.innerHTML = `<section data-video-hero><div data-hero-slot="0" data-event-end="1"></div></section>`;
     await expect(loadAndTrigger()).resolves.not.toThrow();
   });
 });
