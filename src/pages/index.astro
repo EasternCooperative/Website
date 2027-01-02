@@ -62,13 +62,35 @@ const upcomingAll = allEvents
   .sort((a, b) => a.data.date.getTime() - b.data.date.getTime());
 
 const featuredEvent = upcomingAll[0];
-const secondEvent = upcomingAll[1];
-const upcomingEvents = upcomingAll.slice(1, 4);
-const featuredVenue = featuredEvent
-  ? resolveVenue(featuredEvent.data, featuredEvent.data.siteId ? siteMap.get(featuredEvent.data.siteId) : undefined)
-  : undefined;
-
-const featuredDateStr = featuredEvent ? formatEventDateRange(featuredEvent.data.date, featuredEvent.data.endDate) : '';
+// The page carries more events than it shows, so that the browser can move on
+// when one ends before the next rebuild: see ~/utils/heroEvents.
+const heroEvents = upcomingAll.slice(0, 3).map((event, i) => {
+  const { data } = event;
+  const venue = resolveVenue(data, data.siteId ? siteMap.get(data.siteId) : undefined);
+  const next = upcomingAll[i + 1];
+  return {
+    title: data.title,
+    href: `/events/${event.id}`,
+    date: formatEventDateRange(data.date, data.endDate),
+    location: venue.location,
+    deadline: data.registrationDeadline
+      ? `Register by ${data.registrationDeadline.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}`
+      : undefined,
+    image: venue.image,
+    ...eventWindow(data),
+    registrationClosesAt: registrationClosesAt(data),
+    hasRegistration: !!(data.registrationUrl || data.cognitoFormId),
+    next: next
+      ? {
+          title: next.data.title,
+          href: `/events/${next.id}`,
+          date: formatEventDateRange(next.data.date, next.data.endDate),
+        }
+      : undefined,
+  };
+});
+// Three are shown; the other two stand by.
+const upcomingEvents = upcomingAll.slice(1, 6);
 
 const metadata = {
   title: 'ECRS — Come to Play. Play to Learn.',
@@ -90,32 +112,7 @@ const metadata = {
       landing?.heroSubtitle ??
         'An intergenerational community for people of all ages — music, dance, games, crafts, and friendship.'
     )}
-    eventCard={
-      featuredEvent
-        ? {
-            title: featuredEvent.data.title,
-            date: featuredDateStr,
-            location: featuredVenue!.location,
-            deadline: featuredEvent.data.registrationDeadline
-              ? `Register by ${featuredEvent.data.registrationDeadline.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}`
-              : undefined,
-            image: featuredVenue!.image,
-            ...eventWindow(featuredEvent.data),
-            registrationClosesAt: registrationClosesAt(featuredEvent.data),
-            hasRegistration: !!(featuredEvent.data.registrationUrl || featuredEvent.data.cognitoFormId),
-          }
-        : undefined
-    }
-    eventHref={featuredEvent ? `/events/${featuredEvent.id}` : undefined}
-    secondaryEvent={
-      secondEvent
-        ? {
-            title: secondEvent.data.title,
-            href: `/events/${secondEvent.id}`,
-            date: formatEventDateRange(secondEvent.data.date, secondEvent.data.endDate),
-          }
-        : undefined
-    }
+    events={heroEvents}
     primaryCta={featuredEvent ? undefined : { text: 'See Upcoming Events', href: '/events' }}
     secondaryCta={featuredEvent ? { text: 'All Events', href: '/events' } : { text: 'Who We Are', href: '#who-we-are' }}
   />
@@ -230,10 +227,15 @@ const metadata = {
         </h2>
       </div>
       <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 list-none p-0 m-0" role="list">
-        {upcomingEvents.map((event: (typeof upcomingEvents)[0]) => {
+        {upcomingEvents.map((event: (typeof upcomingEvents)[0], i) => {
           const v = resolveVenue(event.data, event.data.siteId ? siteMap.get(event.data.siteId) : undefined);
           return (
-            <li data-scroll-reveal="up">
+            <li
+              data-scroll-reveal="up"
+              data-more-event={i + 1}
+              data-event-end={eventWindow(event.data).end}
+              hidden={i >= 3}
+            >
               <EventCard
                 title={event.data.title}
                 date={formatEventDateRange(event.data.date, event.data.endDate)}
