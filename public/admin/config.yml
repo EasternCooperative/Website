@@ -455,6 +455,14 @@ collections:
                 }
               - { label: 'Description', name: 'description', widget: 'text', required: false }
               - { label: 'Duration', name: 'duration', widget: 'string', required: false, hint: 'e.g. 5:27' }
+              - {
+                  label: 'Date and time recorded',
+                  name: 'date',
+                  widget: 'datetime',
+                  format: 'YYYY-MM-DDTHH:mm',
+                  required: false,
+                  hint: 'Orders the gallery, newest first. Without it the video falls to the end of its year.',
+                }
               - { label: 'Year', name: 'year', widget: 'number', value_type: 'int', required: false }
               - { label: 'Filmed by', name: 'photographer', widget: 'string', required: false }
               - {

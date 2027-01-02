@@ -416,7 +416,7 @@ const galleryPhotoCollection = defineCollection({
     alt: z.string(),
     caption: z.string().optional(),
     year: z.number().int().optional(),
-    date: z.string().optional(), // ISO date, when known precisely
+    date: z.string().optional(), // ISO date, plus the time (2026-12-28T19:44) when known
     photographer: z.string().optional(),
     event: z.string().optional(),
     sourceUrl: z.string().optional(), // provenance back to the WordPress original

@@ -105,6 +105,8 @@ export interface GalleryPhoto {
   alt: string;
   caption?: string;
   year?: number;
+  /** ISO date, or date and time; only used to order the grid. */
+  date?: string;
   photographer?: string;
   event?: string;
   /** Present for videos: `src`/`full` then hold the poster image, and
