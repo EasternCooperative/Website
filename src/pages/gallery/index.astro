@@ -31,6 +31,7 @@ const photos: GalleryPhoto[] = await Promise.all(
       alt: photo.data.alt,
       caption: photo.data.caption,
       year: photo.data.year,
+      date: photo.data.date,
       photographer: photo.data.photographer,
       event: photo.data.event,
     };
@@ -53,13 +54,17 @@ for (const [i, v] of (gallery.videos ?? []).entries()) {
     alt: v.title,
     caption: v.description ? `${v.title}${/[.!?]$/.test(v.title) ? '' : ':'} ${v.description}` : v.title,
     year: v.year,
+    date: v.date,
     photographer: v.photographer,
     event: v.event,
     video: { src: v.src, captions: v.captions, duration: v.duration },
   });
 }
 
-photos.sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+// Newest first, by when each was taken. ISO strings compare in time order, and an
+// item with only a year follows everything dated within that year.
+const takenAt = (item: { date?: string; year?: number }) => item.date ?? String(item.year ?? '');
+photos.sort((a, b) => takenAt(b).localeCompare(takenAt(a)));
 
 const years = [...new Set(photos.map((p) => p.year).filter((y): y is number => y != null))].sort((a, b) => b - a);
 const photographers = [...new Set(photos.map((p) => p.photographer).filter((v): v is string => !!v))].sort((a, b) =>
